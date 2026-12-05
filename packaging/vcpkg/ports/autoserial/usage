@@ -1,0 +1,6 @@
+autoserial provides CMake targets:
+
+  find_package(AutoSerial CONFIG REQUIRED)
+  target_link_libraries(main PRIVATE auto_serial::auto_serial)
+
+Linking the target also runs auto_serial_gen on the target's source folder before each build.

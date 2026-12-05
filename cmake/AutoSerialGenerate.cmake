@@ -12,6 +12,18 @@
 #   AUTO_SERIAL_IGNORE_MACROS  メンバーを作らないマクロの名前のリスト
 include_guard(GLOBAL)
 
+# ツールのターゲットを作らない入口 (Conan の CMakeDeps) では、入れた先の bin から
+# exe を探してターゲットにする。このファイルは <prefix>/lib/cmake/AutoSerial にある。
+if(NOT TARGET auto_serial::auto_serial_gen)
+	find_program(AUTO_SERIAL_GEN_EXECUTABLE auto_serial_gen
+		HINTS "${CMAKE_CURRENT_LIST_DIR}/../../../bin"
+		DOC "Path to auto_serial_gen"
+		REQUIRED)
+	add_executable(auto_serial::auto_serial_gen IMPORTED GLOBAL)
+	set_target_properties(auto_serial::auto_serial_gen PROPERTIES
+		IMPORTED_LOCATION "${AUTO_SERIAL_GEN_EXECUTABLE}")
+endif()
+
 function(_auto_serial_collect_targets directory out)
 	get_property(targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
 	get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)

@@ -1,0 +1,18 @@
+{
+  "name": "autoserial",
+  "version": "0.2.0",
+  "description": "C++20 serialization. Mark a type with AUTO_SERIAL and auto_serial_gen lists its members before each build.",
+  "homepage": "https://github.com/ramasuke/AutoSerial",
+  "license": "MIT",
+  "supports": "native",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}
