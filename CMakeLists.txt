@@ -52,6 +52,7 @@ if(AUTO_SERIAL_INSTALL AND TARGET auto_serial_gen)
 		${CMAKE_CURRENT_BINARY_DIR}/AutoSerialConfigVersion.cmake
 		cmake/AutoSerialGenerate.cmake
 		DESTINATION ${config_dir})
+	install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/AutoSerial)
 endif()
 
 if(AUTO_SERIAL_BUILD_NUGET AND WIN32)

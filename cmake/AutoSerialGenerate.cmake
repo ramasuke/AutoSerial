@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # auto_serial::auto_serial をリンクしたターゲットに、生成のステップを足す。
 #
 # 使う側は target_link_libraries の 1 行だけ書く。構成の最後に、

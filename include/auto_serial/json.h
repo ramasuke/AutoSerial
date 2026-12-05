@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_JSON_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_JSON_H_
 #define AUTO_SERIAL_JSON_H_
 
 // JSON。人が読む・直すデータ (設定やデバッグの出力) に使う。

@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_FIXED_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_FIXED_H_
 #define AUTO_SERIAL_FIXED_H_
 
 // 固定の形式。同じ型の定義どうし (同じビルドのプロセス間の通信など) で使う。

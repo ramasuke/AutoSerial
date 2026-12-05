@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MIT -->
 <!--
   AutoSerial の MSBuild の入口。NuGet でインストールすると vcxproj が Import する。
   コンパイルの前に auto_serial_gen を呼び、ClInclude のヘッダーから x.auto_serial.h を作る。

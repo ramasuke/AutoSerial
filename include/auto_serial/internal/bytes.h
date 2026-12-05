@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_INTERNAL_BYTES_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_INTERNAL_BYTES_H_
 #define AUTO_SERIAL_INTERNAL_BYTES_H_
 
 #include <bit>

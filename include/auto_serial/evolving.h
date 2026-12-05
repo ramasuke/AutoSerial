@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_EVOLVING_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_EVOLVING_H_
 #define AUTO_SERIAL_EVOLVING_H_
 
 // 進化の形式。メンバーを足したり消したりしても、古いデータと新しいデータを

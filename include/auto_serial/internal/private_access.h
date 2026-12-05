@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_INTERNAL_PRIVATE_ACCESS_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_INTERNAL_PRIVATE_ACCESS_H_
 #define AUTO_SERIAL_INTERNAL_PRIVATE_ACCESS_H_
 
 namespace auto_serial::internal

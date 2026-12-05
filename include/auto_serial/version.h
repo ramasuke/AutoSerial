@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_VERSION_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_VERSION_H_
 #define AUTO_SERIAL_VERSION_H_
 
 // ライブラリの版。CMakeLists.txt の project(VERSION) と同じにする。

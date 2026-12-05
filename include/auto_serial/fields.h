@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_FIELDS_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_FIELDS_H_
 #define AUTO_SERIAL_FIELDS_H_
 
 #include <type_traits>

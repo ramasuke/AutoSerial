@@ -1,4 +1,5 @@
-﻿#ifndef AUTO_SERIAL_TRAITS_H_
+﻿// SPDX-License-Identifier: MIT
+#ifndef AUTO_SERIAL_TRAITS_H_
 #define AUTO_SERIAL_TRAITS_H_
 
 #include <array>
