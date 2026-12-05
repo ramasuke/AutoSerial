@@ -1,0 +1,9 @@
+cmake_minimum_required(VERSION 3.20)
+project(consumer CXX)
+
+include(FetchContent)
+FetchContent_Declare(AutoSerial SOURCE_DIR "@AUTO_SERIAL_SOURCE@")
+FetchContent_MakeAvailable(AutoSerial)
+
+add_executable(app main.cc)
+target_link_libraries(app PRIVATE auto_serial::auto_serial)

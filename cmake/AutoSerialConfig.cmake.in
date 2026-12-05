@@ -1,0 +1,5 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/AutoSerialTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/AutoSerialGenerate.cmake")
+check_required_components(AutoSerial)

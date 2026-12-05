@@ -37,6 +37,9 @@ add_executable(auto_serial_gen_tests
 	gen/options_test.cc)
 target_link_libraries(auto_serial_gen_tests PRIVATE auto_serial_gen_lib GTest::gtest_main)
 
+# 生成は上の add_custom_command で行う。リンクの行での生成は使わない。
+set_target_properties(auto_serial_tests PROPERTIES AUTO_SERIAL_GENERATE OFF)
+
 foreach(target auto_serial_tests auto_serial_gen_tests)
 	if(MSVC)
 		target_compile_options(${target} PRIVATE /W4 /WX /utf-8 /permissive-)
@@ -63,3 +66,18 @@ if(AUTO_SERIAL_BUILD_NUGET AND WIN32)
 			-DVERSION=${PROJECT_VERSION}
 			-P ${CMAKE_CURRENT_SOURCE_DIR}/msbuild/run_sample.cmake)
 endif()
+
+# リンクの行だけを書いたプロジェクトが、FetchContent と find_package の
+# どちらからでも生成・ビルドできる。
+foreach(mode fetch find)
+	add_test(NAME cmake_consumer_${mode}
+		COMMAND ${CMAKE_COMMAND}
+			-DMODE=${mode}
+			-DREPO=${PROJECT_SOURCE_DIR}
+			-DSAMPLE=${CMAKE_CURRENT_SOURCE_DIR}/msbuild
+			-DWORK=${CMAKE_CURRENT_BINARY_DIR}/cmake_consumer
+			-DGENERATOR=${CMAKE_GENERATOR}
+			-DCOMPILER=${CMAKE_CXX_COMPILER}
+			"-DFLAGS=${CMAKE_CXX_FLAGS}"
+			-P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/run_consumer.cmake)
+endforeach()
