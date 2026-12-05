@@ -15,13 +15,12 @@ namespace auto_serial
 //     static constexpr void Visit(Visitor&& visitor, Self&& self)
 //     {
 //         visitor.template Base<game::Enemy>(self);
-//         visitor.Field("hp_", self.hp_);
+//         visitor.Field(1, "hp_", self.hp_);
 //         visitor.Done();
 //     }
 // };
 //
-// AUTO_SERIAL_EVOLVING の型では、Field の最初に番号を渡す。
-//   visitor.Field(1, "hp_", self.hp_);
+// Field の最初の引数は auto_serial.lock に残したメンバーの番号。
 template <typename T>
 struct Fields;
 

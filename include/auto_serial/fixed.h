@@ -113,16 +113,10 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::string_view name, const V&)
+	void Field(std::uint32_t, std::string_view name, const V&)
 	{
 		hash_.Mix(name);
 		Type<V>();
-	}
-
-	template <typename V>
-	void Field(std::uint32_t, std::string_view name, const V& value)
-	{
-		Field(name, value);
 	}
 
 	void Done() {}
@@ -250,12 +244,6 @@ public:
 	void Base(const Self& self)
 	{
 		Value(static_cast<const B&>(self));
-	}
-
-	template <typename V>
-	void Field(std::string_view, const V& value)
-	{
-		Value(value);
 	}
 
 	template <typename V>
@@ -436,7 +424,7 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::string_view name, V& value)
+	void Field(std::uint32_t, std::string_view name, V& value)
 	{
 		if (failed())
 		{
@@ -447,12 +435,6 @@ public:
 		{
 			PrependField(*error_, name);
 		}
-	}
-
-	template <typename V>
-	void Field(std::uint32_t, std::string_view name, V& value)
-	{
-		Field(name, value);
 	}
 
 	void Done() {}

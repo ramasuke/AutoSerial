@@ -16,7 +16,6 @@
 //
 // 読むとき、知らない番号は種類から長さが分かるので飛ばし、データにない
 // 番号のメンバーは初期値のままにする。
-// AUTO_SERIAL_EVOLVING でない型は、メンバーの順に 1 から番号を振る。
 
 #include <bit>
 #include <cstddef>
@@ -82,19 +81,12 @@ public:
 	void Base(const Self& self);
 
 	template <typename V>
-	void Field(std::string_view name, const V& value)
-	{
-		Field(next_implicit_id_, name, value);
-	}
-
-	template <typename V>
 	void Field(std::uint32_t id, std::string_view name, const V& value);
 
 	void Done() {}
 
 private:
 	EvolvingWriter& writer_;
-	std::uint32_t next_implicit_id_ = 1;
 };
 
 class EvolvingWriter
@@ -204,10 +196,6 @@ void EvolvingRecordWriter::Field(std::uint32_t id,
                                  std::string_view,
                                  const V& value)
 {
-	if (id >= next_implicit_id_)
-	{
-		next_implicit_id_ = id + 1;
-	}
 	writer_.Key(id, WireTypeOf<V>());
 	writer_.Value(value);
 }
@@ -420,18 +408,8 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::string_view name, V& value)
-	{
-		Field(next_implicit_id_, name, value);
-	}
-
-	template <typename V>
 	void Field(std::uint32_t id, std::string_view name, V& value)
 	{
-		if (id >= next_implicit_id_)
-		{
-			next_implicit_id_ = id + 1;
-		}
 		if (reader_.failed())
 		{
 			return;
@@ -478,7 +456,6 @@ private:
 	EvolvingReader& reader_;
 	const std::vector<EvolvingReader::Entry>& entries_;
 	std::size_t base_index_ = 0;
-	std::uint32_t next_implicit_id_ = 1;
 };
 
 template <typename U>

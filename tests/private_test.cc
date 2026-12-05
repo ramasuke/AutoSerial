@@ -34,7 +34,7 @@ struct auto_serial::Fields<Secret>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.Field("value_", self.value_);
+		visitor.Field(1, "value_", self.value_);
 		visitor.Done();
 	}
 };

@@ -11,7 +11,7 @@ struct DoubleInts
 	}
 
 	template <typename V>
-	void Field(std::string_view, V& value)
+	void Field(std::uint32_t, std::string_view, V& value)
 	{
 		if constexpr (std::is_same_v<V, int>)
 		{

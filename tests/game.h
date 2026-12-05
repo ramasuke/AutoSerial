@@ -37,7 +37,7 @@ struct AUTO_SERIAL Enemy
 	bool operator==(const Enemy&) const = default;
 };
 
-// private のメンバーを持つ型。生成コードは friend なしの手で読む。
+// private のメンバーを持つ型
 class AUTO_SERIAL Boss : public Enemy
 {
 public:
@@ -51,7 +51,6 @@ public:
 
 	bool operator==(const Boss&) const = default;
 
-	
 private:
 	int hp_ = 100;
 	float angle_ = 0.0f;
@@ -109,7 +108,7 @@ struct AUTO_SERIAL Node
 // 新しい版では angle を消し (番号 2 は引退)、phase (番号 4) を足した。
 namespace v1
 {
-struct AUTO_SERIAL_EVOLVING Save
+struct AUTO_SERIAL Save
 {
 	int hp = 0;
 	float angle = 0.0f;
@@ -119,7 +118,7 @@ struct AUTO_SERIAL_EVOLVING Save
 
 namespace v2
 {
-struct AUTO_SERIAL_EVOLVING Save
+struct AUTO_SERIAL Save
 {
 	int hp = 0;
 	std::vector<Shot> shots;

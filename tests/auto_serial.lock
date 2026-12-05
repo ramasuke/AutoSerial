@@ -1,0 +1,36 @@
+# Member numbers of AUTO_SERIAL types, written by auto_serial_gen.
+# Commit this file. Numbers are never reused.
+game::Boss hp_ 1
+game::Boss angle_ 2
+game::Boss shots_ 3
+game::Enemy name 1
+game::Enemy level 2
+game::Everything flag 1
+game::Everything letter 2
+game::Everything tiny 3
+game::Everything big 4
+game::Everything huge 5
+game::Everything precise 6
+game::Everything text 7
+game::Everything maybe 8
+game::Everything maybe_text 9
+game::Everything choice 10
+game::Everything fixed 11
+game::Everything c_array 12
+game::Everything pair 13
+game::Everything tuple 14
+game::Everything table 15
+game::Everything nested 16
+game::Everything bits 17
+game::Everything boss 18
+game::Node value 1
+game::Node children 2
+game::Shot speed 1
+game::Shot color 2
+game::v1::Save hp 1
+game::v1::Save angle 2
+game::v1::Save shots 3
+game::v2::Save hp 1
+game::v2::Save angle 2 retired
+game::v2::Save shots 3
+game::v2::Save phase 4

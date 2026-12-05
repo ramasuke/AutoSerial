@@ -46,13 +46,7 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::string_view name, const V& value);
-
-	template <typename V>
-	void Field(std::uint32_t, std::string_view name, const V& value)
-	{
-		Field(name, value);
-	}
+	void Field(std::uint32_t, std::string_view name, const V& value);
 
 	void Done() {}
 
@@ -226,7 +220,9 @@ private:
 };
 
 template <typename V>
-void JsonRecordWriter::Field(std::string_view name, const V& value)
+void JsonRecordWriter::Field(std::uint32_t,
+                             std::string_view name,
+                             const V& value)
 {
 	if (writer_.failed())
 	{
@@ -664,13 +660,7 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::string_view name, V& value);
-
-	template <typename V>
-	void Field(std::uint32_t, std::string_view name, V& value)
-	{
-		Field(name, value);
-	}
+	void Field(std::uint32_t, std::string_view name, V& value);
 
 	void Done() {}
 
@@ -865,7 +855,7 @@ private:
 };
 
 template <typename V>
-void JsonRecordBinder::Field(std::string_view name, V& value)
+void JsonRecordBinder::Field(std::uint32_t, std::string_view name, V& value)
 {
 	if (binder_.failed())
 	{
