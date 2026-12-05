@@ -19,6 +19,7 @@
 #include "auto_serial/json.h"
 #include "auto_serial/marker.h"
 #include "auto_serial/traits.h"
+#include "auto_serial/version.h"
 
 namespace auto_serial
 {

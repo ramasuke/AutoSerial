@@ -21,6 +21,8 @@ add_executable(auto_serial_gen auto_serial_gen/main.cc ${auto_serial_gen_sources
 add_executable(auto_serial::auto_serial_gen ALIAS auto_serial_gen)
 target_include_directories(auto_serial_gen PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(auto_serial_gen PRIVATE cxx_std_20)
+set_property(SOURCE auto_serial_gen/main.cc PROPERTY
+	COMPILE_DEFINITIONS AUTO_SERIAL_GEN_VERSION="${PROJECT_VERSION}")
 set_property(TARGET auto_serial_gen PROPERTY
 	MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 if(WIN32)

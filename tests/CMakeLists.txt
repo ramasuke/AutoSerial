@@ -52,6 +52,10 @@ include(GoogleTest)
 gtest_discover_tests(auto_serial_tests)
 gtest_discover_tests(auto_serial_gen_tests)
 
+add_test(NAME auto_serial_gen_version COMMAND auto_serial_gen --version)
+set_tests_properties(auto_serial_gen_version PROPERTIES
+	PASS_REGULAR_EXPRESSION "^auto_serial_gen ${PROJECT_VERSION}[\r\n]+$")
+
 # NuGet のパッケージを、VS が書き足すのと同じ Import を持つ vcxproj で
 # 復元・ビルド・実行する。
 if(AUTO_SERIAL_BUILD_NUGET AND WIN32)

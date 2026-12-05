@@ -22,7 +22,8 @@ constexpr std::string_view kUsage =
     "  --output-dir <dir>     write generated headers here instead of next\n"
     "                         to each source header\n"
     "  --ignore-macro <name>  treat <name> as a macro that declares no "
-    "members\n";
+    "members\n"
+    "  --version              print the version and exit\n";
 
 struct Argument
 {

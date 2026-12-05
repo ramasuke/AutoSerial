@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
-project(AutoSerial VERSION 0.1.1 LANGUAGES CXX)
+project(AutoSerial VERSION 0.2.0 LANGUAGES CXX)
+
+# ヘッダーの版は手で書く。ここの版とずれたまま出さないよう、構成で止める。
+file(READ include/auto_serial/version.h version_header)
+foreach(part MAJOR MINOR PATCH)
+	if(NOT version_header MATCHES "#define AUTO_SERIAL_VERSION_${part} ${PROJECT_VERSION_${part}}[\r\n]")
+		message(FATAL_ERROR "include/auto_serial/version.h does not match the project version ${PROJECT_VERSION}")
+	endif()
+endforeach()
 
 option(AUTO_SERIAL_BUILD_TESTS "Build the AutoSerial tests" ${PROJECT_IS_TOP_LEVEL})
 option(AUTO_SERIAL_BUILD_GENERATOR "Build auto_serial_gen" ON)
