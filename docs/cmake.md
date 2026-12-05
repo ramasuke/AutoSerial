@@ -7,8 +7,8 @@
 ```cmake
 include(FetchContent)
 FetchContent_Declare(AutoSerial
-	GIT_REPOSITORY <リポジトリの URL>
-	GIT_TAG <タグ>)
+	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
+	GIT_TAG v0.2.0)
 FetchContent_MakeAvailable(AutoSerial)
 
 add_executable(game main.cc boss.cc)

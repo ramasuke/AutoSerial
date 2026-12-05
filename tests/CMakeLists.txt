@@ -52,7 +52,11 @@ include(GoogleTest)
 gtest_discover_tests(auto_serial_tests)
 gtest_discover_tests(auto_serial_gen_tests)
 
-add_test(NAME auto_serial_gen_version COMMAND auto_serial_gen --version)
+add_test(NAME readme_tables
+	COMMAND ${CMAKE_COMMAND} -DREPO=${PROJECT_SOURCE_DIR}
+		-P ${CMAKE_CURRENT_SOURCE_DIR}/readme/check_tables.cmake)
+
+add_test(NAME auto_serial_gen_versionCOMMAND auto_serial_gen --version)
 set_tests_properties(auto_serial_gen_version PROPERTIES
 	PASS_REGULAR_EXPRESSION "^auto_serial_gen ${PROJECT_VERSION}[\r\n]+$")
 

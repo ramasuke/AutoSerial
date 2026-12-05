@@ -5,22 +5,22 @@ NuGet のパッケージ `AutoSerial` をインストールすると、vcxproj �
 - `include` のパス。`#include "auto_serial/auto_serial.h"` がそのまま通ります。
 - コンパイルの前に `auto_serial_gen` を呼ぶステップ。プロジェクトのヘッダー (`ClInclude`) を読み、印の付いた型のあるヘッダーの隣に `x.auto_serial.h` を書きます。
 
-## パッケージを作る
+## インストールする
 
-nuget.org にはまだ出していません。リポジトリからパッケージを作り、ローカルのフォルダを置き場にします。
+1. プロジェクトを右クリックし、「NuGet パッケージの管理」を開きます。
+2. パッケージ ソースが nuget.org になっていることを確かめ、`AutoSerial` を探して「インストール」を押します。
+3. vcxproj の最後に `AutoSerial.targets` の `Import` が入ります。
+
+## 自分でパッケージを作る
+
+リポジトリからパッケージを作り、ローカルのフォルダを置き場にすることもできます。
 
 ```
 cmake --preset package
 cmake --build --preset package
 ```
 
-`build/package/nuget/AutoSerial.<版>.nupkg` ができます。このフォルダが置き場になります。
-
-## インストールする
-
-1. Visual Studio の「ツール > NuGet パッケージ マネージャー > パッケージ マネージャー設定 > パッケージ ソース」で、`build/package/nuget` のフォルダを足します。
-2. プロジェクトを右クリックし、「NuGet パッケージの管理」を開きます。そのソースを選んで `AutoSerial` の「インストール」を押します。
-3. vcxproj の最後に `AutoSerial.targets` の `Import` が入ります。
+`build/package/nuget/AutoSerial.<版>.nupkg` ができます。Visual Studio の「ツール > NuGet パッケージ マネージャー > パッケージ マネージャー設定 > パッケージ ソース」で `build/package/nuget` のフォルダを足すと、そこから入れられます。
 
 ## 使う
 

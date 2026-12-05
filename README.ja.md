@@ -1,0 +1,241 @@
+# AutoSerial
+
+[English](README.md)
+
+メンバーの一覧を手で書かない、C++20 のシリアライズです。型に `AUTO_SERIAL` を付けると、小さなツール `auto_serial_gen` がビルドのたびにメンバーを拾います。
+
+```cpp
+// boss.h
+#include <string>
+#include <vector>
+
+#include "auto_serial/marker.h"
+
+class AUTO_SERIAL Boss
+{
+public:
+	Boss() = default;
+	Boss(int hp, std::string name) : hp_(hp), name_(std::move(name)) {}
+
+private:
+	int hp_ = 0;          // private のメンバーも、friend を書かずに読めます
+	std::string name_;
+};
+
+struct AUTO_SERIAL Stage
+{
+	std::vector<Boss> bosses;
+	float time = 0.0f;
+};
+```
+
+```cpp
+// main.cc
+#include "auto_serial/auto_serial.h"
+#include "boss.auto_serial.h"  // boss.h の隣にできる。boss.h も読む
+
+int main()
+{
+	const Stage stage{{{100, "first"}, {5, "second"}}, 1.5f};
+
+	auto bytes = auto_serial::Write(stage);              // Expected<std::vector<std::byte>>
+	auto loaded = auto_serial::Read<Stage>(*bytes);      // Expected<Stage>
+	auto json = auto_serial::ToJson(stage);              // Expected<std::string>
+	return loaded ? 0 : 1;
+}
+```
+
+- **メンバーの一覧を保守しなくてよい。** ツールがヘッダーを読み、隣に `x.auto_serial.h` を書きます。
+- **古いデータを読める。** メンバーごとに番号が付き、`auto_serial.lock` に残ります。メンバーを足し引きしても、その前に書いたデータを読めます。
+- **書式は 3 つ。** `Evolving` (既定。番号つき)、`Fixed` (値だけ。いちばん小さい)、JSON。
+- **例外を投げない。** どの関数も `Expected<T>` を返します。C++23 では `std::expected` です。
+- **依存がない。** ライブラリはヘッダーだけで、ツールは標準ライブラリだけで動きます。libclang は要りません。
+
+## 導入
+
+どれか 1 つを選びます。どれでも、コンパイルの前に生成がひとりでに走ります。
+
+### NuGet (Visual Studio)
+
+nuget.org のパッケージ `AutoSerial` を入れます。プロジェクトを右クリックして **NuGet パッケージの管理** を開き、`AutoSerial` を探して **インストール** を押します。
+
+include のパスと、プロジェクトのヘッダー (`ClInclude`) を読むビルドのステップが入ります。パッケージのツールは x64 の Windows 用の exe です。設定は [docs/nuget.md](docs/nuget.md) にあります。
+
+### CMake (FetchContent)
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(AutoSerial
+	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
+	GIT_TAG v0.2.0)
+FetchContent_MakeAvailable(AutoSerial)
+
+add_executable(game main.cc)
+target_link_libraries(game PRIVATE auto_serial::auto_serial)
+```
+
+書くのは `auto_serial::auto_serial` をリンクする 1 行だけです。ツールはプロジェクトと一緒にソースからビルドされ、ターゲットのソースのフォルダを読むステップがビルドの前に入ります。設定は [docs/cmake.md](docs/cmake.md) にあります。
+
+### CMake (find_package)
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+cmake -S AutoSerial -B AutoSerial/build -DCMAKE_BUILD_TYPE=Release -DAUTO_SERIAL_BUILD_TESTS=OFF
+cmake --build AutoSerial/build
+cmake --install AutoSerial/build --prefix <入れる先>
+```
+
+```cmake
+find_package(AutoSerial REQUIRED)
+
+add_executable(game main.cc)
+target_link_libraries(game PRIVATE auto_serial::auto_serial)
+```
+
+自分のプロジェクトの構成で `-DCMAKE_PREFIX_PATH=<入れる先>` を渡します。
+
+### vcpkg
+
+port はこのリポジトリの [packaging/vcpkg/ports](packaging/vcpkg/ports) にあります。vcpkg の本家に入るまでは、overlay port として使います。
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+vcpkg install autoserial --overlay-ports=AutoSerial/packaging/vcpkg/ports
+```
+
+そのあとは、vcpkg の toolchain ファイルを渡して、上と同じ `find_package(AutoSerial REQUIRED)` を使います。
+
+### Conan
+
+recipe はこのリポジトリの [packaging/conan](packaging/conan) にあります。Conan Center に入るまでは、recipe からパッケージを作ります。
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+conan create AutoSerial/packaging/conan/all --version 0.2.0
+```
+
+そのあとは、自分のプロジェクトの requires に `autoserial/0.2.0` を足して、上と同じ `find_package(AutoSerial REQUIRED)` を使います。
+
+## 印の書き方
+
+| 印 | 書く場所 | 意味 |
+|---|---|---|
+| `AUTO_SERIAL` | `struct`・`class` のキーワードのすぐ後ろ | この型をシリアライズする |
+| `AUTO_SERIAL_SKIP` | メンバーの前 | このメンバーは書かない |
+| `AUTO_SERIAL_FRIEND(Type)` | 型の中 | private のメンバーを読めるようにする。要るのは、private のメンバーを持つクラステンプレートだけ |
+
+```cpp
+template <typename T>
+class AUTO_SERIAL Slot
+{
+	AUTO_SERIAL_FRIEND(Slot<T>);
+
+	T value_{};
+	AUTO_SERIAL_SKIP void* cache_ = nullptr;
+};
+```
+
+印は `auto_serial/marker.h` にあります。コンパイラから見ると何もありません。
+
+できるファイル:
+
+- `x.auto_serial.h` は `x.h` の隣にできます。`Write` や `Read` を呼ぶところで include します。いつでも作り直せるので、コミットしなくてかまいません。
+- `auto_serial.lock` はメンバーの番号を残します。**コミットしてください。** 足したメンバーは次の番号になり、消したメンバーの番号は引退して二度と使われません。名前を変えたメンバーは、1 つ消して 1 つ足したものとして扱います。
+
+## API
+
+すべて `auto_serial/auto_serial.h` の、名前空間 `auto_serial` にあります。
+
+| 関数 | 返すもの |
+|---|---|
+| `Write<Format>(value)` | `Expected<std::vector<std::byte>>` |
+| `Read<T, Format>(bytes)` | `Expected<T>`。`T` に既定のコンストラクタが要る |
+| `ReadInto<Format>(bytes, value)` | `Expected<void>`。すでにある値に読み込む |
+| `ToJson(value)` | `Expected<std::string>` |
+| `FromJson<T>(text)` | `Expected<T>`。`T` に既定のコンストラクタが要る |
+| `FromJsonInto(text, value)` | `Expected<void>`。JSON にないメンバーは元の値のまま |
+
+| 書式 | 書くもの | 向いている場面 |
+|---|---|---|
+| `Evolving` (既定) | メンバーごとの番号と値 | ビルドより長く残るデータ。セーブデータ、設定 |
+| `Fixed` | 型の形のハッシュと、値 | 両側が同じビルド。通信、キャッシュ |
+| JSON | メンバーの名前と値 | 人が読み書きするデータ |
+
+メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL` を付けた型。
+
+## 読めない書き方
+
+`auto_serial_gen` は、コンパイラを使わずに自分でヘッダーを読みます。`#include` の先は開かず、`#if` は評価しません。型の中の `#if` の行は、生成するヘッダーにそのまま写します。次の書き方はエラーで止まり、メッセージに直し方が出ます。
+
+| 書いたもの | エラー | 直し方 |
+|---|---|---|
+| 無名の名前空間の中の、印を付けた型 | AS0010 | 名前のある名前空間に移す |
+| 印を付けた、明示的な特殊化・部分特殊化 | AS0014 | 元のテンプレートに印を付ける |
+| クラステンプレートの中に入れ子にした、印を付けた型 | AS0015 | テンプレートの外に出す |
+| private のメンバーを持つクラステンプレート | AS0013 | `AUTO_SERIAL_FRIEND(T<args>)` を足す |
+| 型の中の、別のファイルで定義したマクロ | AS0201 | メンバーを作らないマクロなら `--ignore-macro` に名前を渡す |
+| 1 つの宣言を 2 つに割る `#if` | AS0104 | 宣言をまるごと `#if` の中に入れる |
+| 型の中の `#if` で使い、あとで定義し直すマクロ | AS0105 | 定義し直さない |
+| `int a = b < c, d = e > f;` | AS0202 | メンバーを 1 文に 1 つずつ宣言する |
+| 関数ポインタ・参照・`const`・ビットフィールドのメンバー | AS0204, AS0205, AS0206, AS0209 | `AUTO_SERIAL_SKIP` を付ける |
+| 無名の `struct`・`union` のメンバー | AS0207 | 型に名前を付ける |
+| `struct { ... } a;`・`enum { ... } b;` | AS0208 | 先に型を定義してから、メンバーを宣言する |
+
+## エラー
+
+### `auto_serial_gen` のエラー
+
+コンパイラと同じ書式なので、IDE からその行に飛べます: `boss.h(12,3): error AS0205: ...`
+
+| 番号 | メッセージ |
+|---|---|
+| AS0001 | unterminated literal / unterminated raw string literal |
+| AS0002 | unterminated comment |
+| AS0010 | '*型*' is in an anonymous namespace; it cannot be named from the generated header |
+| AS0013 | private member '*メンバー*' of a class template needs AUTO_SERIAL_FRIEND(*型*) in the type |
+| AS0014 | explicit or partial specializations cannot be marked |
+| AS0015 | '*型*' is nested in a class template, which is not supported |
+| AS0016 | AUTO_SERIAL_EVOLVING was merged into AUTO_SERIAL; write AUTO_SERIAL instead |
+| AS0101 | malformed #*ディレクティブ* |
+| AS0102 | unterminated argument list for macro '*マクロ*' |
+| AS0103 | macro '*マクロ*' expects *N* arguments, got *M* |
+| AS0104 | #*ディレクティブ* splits a declaration inside '*型*' |
+| AS0105 | '*マクロ*' is used in #if inside a serialized type and is redefined after it |
+| AS0106 | #endif without #if inside the type / unbalanced #if inside '*型*' |
+| AS0200 | missing ';' after declaration / cannot read this declaration |
+| AS0201 | unknown macro '*マクロ*' (use --ignore-macro *マクロ* if it declares no members) |
+| AS0202 | cannot tell '<' and '>' in an initializer from template arguments; declare the members separately |
+| AS0204 | function pointer members are not supported; mark it AUTO_SERIAL_SKIP |
+| AS0205 | reference member '*メンバー*' cannot be read into; mark it AUTO_SERIAL_SKIP |
+| AS0206 | const member '*メンバー*' cannot be read into; mark it AUTO_SERIAL_SKIP |
+| AS0207 | anonymous struct and union members are not supported |
+| AS0208 | declare members of a type defined in place separately |
+| AS0209 | bit-field '*メンバー*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
+| AS0300 | malformed line in the lock file |
+| AS0400 | no such file or directory / cannot read the file |
+| AS0401 | cannot write the file |
+
+### ライブラリのエラー
+
+失敗した呼び出しは `Error` を返します。中身は `code`、`path` (起きた場所。`bosses[2].hp_` の形)、`detail` です。`ToString(error)` で 1 行にまとまります。
+
+| `ErrorCode` | 意味 |
+|---|---|
+| `kUnexpectedEnd` | データが途中で終わっている |
+| `kTrailingData` | 読み終わったあとにデータが残っている |
+| `kShapeMismatch` | `Fixed`: 書いたときと型が違う |
+| `kTypeMismatch` | `Evolving` と JSON: データがメンバーの型と合わない |
+| `kBadLength` | 長さや要素の数がおかしい |
+| `kBadValue` | 値がメンバーの型に入らない (範囲の外、0 と 1 以外の `bool`) |
+| `kSyntax` | JSON の書き方が正しくない |
+| `kNotRepresentable` | その書式では表せない値 (JSON の NaN) |
+
+## 動く環境
+
+- C++20。C++23 では `Expected` が `std::expected` になります。
+- CMake の入口には CMake 3.20 以上。
+- MSVC (Visual Studio 2022)・GCC 14・Clang 18 で、Windows と Linux をテストしています。
+
+## ライセンス
+
+[MIT](LICENSE)

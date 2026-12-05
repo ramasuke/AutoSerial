@@ -1,0 +1,241 @@
+# AutoSerial
+
+[日本語](README.ja.md)
+
+C++20 serialization without hand-written member lists. Put `AUTO_SERIAL` on a type, and a small tool, `auto_serial_gen`, lists its members before each build.
+
+```cpp
+// boss.h
+#include <string>
+#include <vector>
+
+#include "auto_serial/marker.h"
+
+class AUTO_SERIAL Boss
+{
+public:
+	Boss() = default;
+	Boss(int hp, std::string name) : hp_(hp), name_(std::move(name)) {}
+
+private:
+	int hp_ = 0;          // private members work without a friend declaration
+	std::string name_;
+};
+
+struct AUTO_SERIAL Stage
+{
+	std::vector<Boss> bosses;
+	float time = 0.0f;
+};
+```
+
+```cpp
+// main.cc
+#include "auto_serial/auto_serial.h"
+#include "boss.auto_serial.h"  // generated next to boss.h; it includes boss.h
+
+int main()
+{
+	const Stage stage{{{100, "first"}, {5, "second"}}, 1.5f};
+
+	auto bytes = auto_serial::Write(stage);              // Expected<std::vector<std::byte>>
+	auto loaded = auto_serial::Read<Stage>(*bytes);      // Expected<Stage>
+	auto json = auto_serial::ToJson(stage);              // Expected<std::string>
+	return loaded ? 0 : 1;
+}
+```
+
+- **No member lists to maintain.** The tool reads your headers and writes `x.auto_serial.h` next to them.
+- **Old data stays readable.** Each member gets a number, kept in `auto_serial.lock`. You can add and remove members and still read data written before the change.
+- **Three formats.** `Evolving` (the default, numbered members), `Fixed` (values only, smallest), and JSON.
+- **No exceptions.** Every function returns `Expected<T>`, which is `std::expected` in C++23.
+- **No dependencies.** The library is header-only, and the tool uses only the standard library. It does not need libclang.
+
+## Install
+
+Pick one. With all of them, generation runs by itself before compilation.
+
+### NuGet (Visual Studio)
+
+Install the package `AutoSerial` from nuget.org: right-click the project, choose **Manage NuGet Packages**, search for `AutoSerial`, and press **Install**.
+
+That adds the include path and a build step that reads the headers in the project (`ClInclude`). The tool in the package is an x64 Windows executable. See [docs/nuget.md](docs/nuget.md) for the settings.
+
+### CMake (FetchContent)
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(AutoSerial
+	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
+	GIT_TAG v0.2.0)
+FetchContent_MakeAvailable(AutoSerial)
+
+add_executable(game main.cc)
+target_link_libraries(game PRIVATE auto_serial::auto_serial)
+```
+
+Linking `auto_serial::auto_serial` is all you write. The tool is built from source with your project, and a step that reads the target's source folder is added before the build. See [docs/cmake.md](docs/cmake.md) for the settings.
+
+### CMake (find_package)
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+cmake -S AutoSerial -B AutoSerial/build -DCMAKE_BUILD_TYPE=Release -DAUTO_SERIAL_BUILD_TESTS=OFF
+cmake --build AutoSerial/build
+cmake --install AutoSerial/build --prefix <prefix>
+```
+
+```cmake
+find_package(AutoSerial REQUIRED)
+
+add_executable(game main.cc)
+target_link_libraries(game PRIVATE auto_serial::auto_serial)
+```
+
+Pass `-DCMAKE_PREFIX_PATH=<prefix>` when you configure your project.
+
+### vcpkg
+
+The port is in this repository, under [packaging/vcpkg/ports](packaging/vcpkg/ports). Until it is in the vcpkg registry, use it as an overlay port:
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+vcpkg install autoserial --overlay-ports=AutoSerial/packaging/vcpkg/ports
+```
+
+Then use `find_package(AutoSerial REQUIRED)` as above, with the vcpkg toolchain file.
+
+### Conan
+
+The recipe is in this repository, under [packaging/conan](packaging/conan). Until it is in Conan Center, build the package from the recipe:
+
+```
+git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+conan create AutoSerial/packaging/conan/all --version 0.2.0
+```
+
+Then add `autoserial/0.2.0` to the requirements of your project and use `find_package(AutoSerial REQUIRED)` as above.
+
+## Marking types
+
+| Marker | Where | Meaning |
+|---|---|---|
+| `AUTO_SERIAL` | On a `struct` or `class`, after the keyword | Serialize this type |
+| `AUTO_SERIAL_SKIP` | Before a member | Do not serialize this member |
+| `AUTO_SERIAL_FRIEND(Type)` | Inside the type | Gives access to private members. Only class templates with private members need it |
+
+```cpp
+template <typename T>
+class AUTO_SERIAL Slot
+{
+	AUTO_SERIAL_FRIEND(Slot<T>);
+
+	T value_{};
+	AUTO_SERIAL_SKIP void* cache_ = nullptr;
+};
+```
+
+The markers are in `auto_serial/marker.h`, and they expand to nothing for the compiler.
+
+Files:
+
+- `x.auto_serial.h` is written next to `x.h`. Include it where you call `Write` or `Read`. It can be rebuilt at any time, so you do not need to commit it.
+- `auto_serial.lock` holds the member numbers. **Commit it.** A new member gets the next number, and the number of a removed member is retired and never used again. A renamed member counts as one member removed and one added.
+
+## API
+
+Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
+
+| Function | Returns |
+|---|---|
+| `Write<Format>(value)` | `Expected<std::vector<std::byte>>` |
+| `Read<T, Format>(bytes)` | `Expected<T>`. `T` needs a default constructor |
+| `ReadInto<Format>(bytes, value)` | `Expected<void>`. Reads into an existing value |
+| `ToJson(value)` | `Expected<std::string>` |
+| `FromJson<T>(text)` | `Expected<T>`. `T` needs a default constructor |
+| `FromJsonInto(text, value)` | `Expected<void>`. Members that are not in the JSON keep their values |
+
+| Format | What it writes | Use it when |
+|---|---|---|
+| `Evolving` (default) | Each member with its number | The data outlives the build: save files, settings |
+| `Fixed` | A hash of the type's shape, then the values | Both sides are the same build: networking, caches |
+| JSON | Member names and values | People read or edit the data |
+
+Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL`.
+
+## What the tool cannot read
+
+`auto_serial_gen` reads headers by itself, without a compiler. It does not open `#include` files and does not evaluate `#if`; it copies `#if` lines inside a type into the generated header. It stops with an error on the following, and each message says what to write instead.
+
+| What you wrote | Error | What to do |
+|---|---|---|
+| A marked type in an anonymous namespace | AS0010 | Move it to a named namespace |
+| A marked explicit or partial specialization | AS0014 | Mark the primary template |
+| A marked type nested in a class template | AS0015 | Move it out of the template |
+| A class template with private members | AS0013 | Add `AUTO_SERIAL_FRIEND(T<args>)` |
+| A macro in the type that is defined in another file | AS0201 | Name it in `--ignore-macro` if it declares no members |
+| `#if` that splits one declaration in two | AS0104 | Put the whole declaration inside the `#if` |
+| A macro used in `#if` inside the type and redefined later | AS0105 | Do not redefine it |
+| `int a = b < c, d = e > f;` | AS0202 | Declare the members one per statement |
+| Function pointer, reference, `const` and bit-field members | AS0204, AS0205, AS0206, AS0209 | Mark them `AUTO_SERIAL_SKIP` |
+| Anonymous `struct` and `union` members | AS0207 | Give the type a name |
+| `struct { ... } a;` and `enum { ... } b;` | AS0208 | Define the type first, then declare the member |
+
+## Errors
+
+### From `auto_serial_gen`
+
+The format is the same as the compiler's, so the IDE can jump to the line: `boss.h(12,3): error AS0205: ...`.
+
+| Code | Message |
+|---|---|
+| AS0001 | unterminated literal / unterminated raw string literal |
+| AS0002 | unterminated comment |
+| AS0010 | '*type*' is in an anonymous namespace; it cannot be named from the generated header |
+| AS0013 | private member '*member*' of a class template needs AUTO_SERIAL_FRIEND(*type*) in the type |
+| AS0014 | explicit or partial specializations cannot be marked |
+| AS0015 | '*type*' is nested in a class template, which is not supported |
+| AS0016 | AUTO_SERIAL_EVOLVING was merged into AUTO_SERIAL; write AUTO_SERIAL instead |
+| AS0101 | malformed #*directive* |
+| AS0102 | unterminated argument list for macro '*macro*' |
+| AS0103 | macro '*macro*' expects *N* arguments, got *M* |
+| AS0104 | #*directive* splits a declaration inside '*type*' |
+| AS0105 | '*macro*' is used in #if inside a serialized type and is redefined after it |
+| AS0106 | #endif without #if inside the type / unbalanced #if inside '*type*' |
+| AS0200 | missing ';' after declaration / cannot read this declaration |
+| AS0201 | unknown macro '*macro*' (use --ignore-macro *macro* if it declares no members) |
+| AS0202 | cannot tell '<' and '>' in an initializer from template arguments; declare the members separately |
+| AS0204 | function pointer members are not supported; mark it AUTO_SERIAL_SKIP |
+| AS0205 | reference member '*member*' cannot be read into; mark it AUTO_SERIAL_SKIP |
+| AS0206 | const member '*member*' cannot be read into; mark it AUTO_SERIAL_SKIP |
+| AS0207 | anonymous struct and union members are not supported |
+| AS0208 | declare members of a type defined in place separately |
+| AS0209 | bit-field '*member*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
+| AS0300 | malformed line in the lock file |
+| AS0400 | no such file or directory / cannot read the file |
+| AS0401 | cannot write the file |
+
+### From the library
+
+A failed call returns an `Error` with `code`, `path` (where it happened, such as `bosses[2].hp_`) and `detail`. `ToString(error)` joins them into one line.
+
+| `ErrorCode` | Meaning |
+|---|---|
+| `kUnexpectedEnd` | The data ends too early |
+| `kTrailingData` | Data is left after the value |
+| `kShapeMismatch` | `Fixed`: the type is not the same as when the data was written |
+| `kTypeMismatch` | `Evolving` and JSON: the data does not fit the type of the member |
+| `kBadLength` | A length or an element count is wrong |
+| `kBadValue` | The value does not fit the member (out of range, a `bool` that is not 0 or 1) |
+| `kSyntax` | The JSON is malformed |
+| `kNotRepresentable` | The format cannot hold the value (NaN in JSON) |
+
+## Requirements
+
+- C++20. With C++23, `Expected` is `std::expected`.
+- CMake 3.20 or later for the CMake entry points.
+- Tested with MSVC (Visual Studio 2022), GCC 14 and Clang 18, on Windows and Linux.
+
+## License
+
+[MIT](LICENSE)
