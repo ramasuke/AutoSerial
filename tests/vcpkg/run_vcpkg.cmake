@@ -5,6 +5,11 @@
 #   [-DBASELINE=<vcpkg のコミット>: Visual Studio に付いてくる vcpkg で要る]
 cmake_minimum_required(VERSION 3.20)
 
+# Windows の CI は区切りが逆向きのパスを渡してくる。
+foreach(variable REPO WORK VCPKG_ROOT)
+	file(TO_CMAKE_PATH "${${variable}}" ${variable})
+endforeach()
+
 set(overlay "${WORK}/overlay")
 set(project "${WORK}/project")
 file(REMOVE_RECURSE "${WORK}")

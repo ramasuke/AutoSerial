@@ -4,6 +4,11 @@
 #   -DCONAN=<conan の exe> -DREPO -DWORK -DVERSION [-DUSE_TAG=ON で差し替えない]
 cmake_minimum_required(VERSION 3.20)
 
+# Windows の CI は区切りが逆向きのパスを渡してくる。
+foreach(variable REPO WORK)
+	file(TO_CMAKE_PATH "${${variable}}" ${variable})
+endforeach()
+
 set(recipe "${WORK}/recipe")
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}")
