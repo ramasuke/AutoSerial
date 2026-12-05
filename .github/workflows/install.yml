@@ -1,0 +1,107 @@
+name: Install
+
+# 公開したものを、何もない VM に README の手順のまま入れてビルドする。
+# リリースを公開したときと、手で動かしたときに走る。
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to install (without the v)
+        required: true
+        default: 0.2.0
+
+env:
+  VERSION: ${{ github.event.inputs.version || '' }}
+
+jobs:
+  cmake:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+        mode: [fetch, find]
+    name: cmake ${{ matrix.mode }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/install
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Version
+        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+      - name: Install AutoSerial (find_package)
+        if: matrix.mode == 'find'
+        run: |
+          git clone --branch "v${VERSION}" https://github.com/ramasuke/AutoSerial.git "${RUNNER_TEMP}/AutoSerial"
+          cmake -S "${RUNNER_TEMP}/AutoSerial" -B "${RUNNER_TEMP}/AutoSerial/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DAUTO_SERIAL_BUILD_TESTS=OFF
+          cmake --build "${RUNNER_TEMP}/AutoSerial/build"
+          cmake --install "${RUNNER_TEMP}/AutoSerial/build" --prefix "${RUNNER_TEMP}/prefix"
+      - name: Build the sample
+        run: |
+          cp tests/install/src/* tests/install/${{ matrix.mode }}/
+          cmake -S tests/install/${{ matrix.mode }} -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=${RUNNER_TEMP}/prefix" "-DAUTO_SERIAL_TAG=v${VERSION}"
+          cmake --build build
+          ./build/game
+
+  vcpkg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    name: vcpkg (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/install
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Version
+        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+      - name: Install AutoSerial
+        run: |
+          git clone --branch "v${VERSION}" https://github.com/ramasuke/AutoSerial.git "${RUNNER_TEMP}/AutoSerial"
+          "${VCPKG_INSTALLATION_ROOT}/vcpkg" install autoserial "--overlay-ports=${RUNNER_TEMP}/AutoSerial/packaging/vcpkg/ports"
+      - name: Build the sample
+        run: |
+          cp tests/install/src/* tests/install/find/
+          cmake -S tests/install/find -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT}/scripts/buildsystems/vcpkg.cmake"
+          cmake --build build
+          ./build/game
+
+  nuget:
+    name: nuget (windows-2022)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tests/install
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Version
+        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+      - name: Build the sample
+        working-directory: tests/install/nuget
+        run: |
+          cp ../src/* .
+          sed -i "s/@VERSION@/${VERSION}/g" game.vcxproj packages.config
+          msbuild game.vcxproj -t:Restore -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64
+          msbuild game.vcxproj -p:Configuration=Release -p:Platform=x64
+          ./x64/Release/game.exe

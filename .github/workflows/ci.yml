@@ -52,3 +52,30 @@ jobs:
           name: nupkg
           path: build/package/nuget/*.nupkg
           if-no-files-found: error
+
+  # vcpkg の port と Conan の recipe を、この木に向けて入れてビルドする。
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    name: vcpkg and conan (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
+      - name: Install Ninja
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: vcpkg
+        run: >
+          cmake "-DVCPKG_ROOT=${VCPKG_INSTALLATION_ROOT}" "-DREPO=${GITHUB_WORKSPACE}"
+          "-DWORK=${RUNNER_TEMP}/vcpkg" -P tests/vcpkg/run_vcpkg.cmake
+      - name: Conan
+        run: |
+          pipx install conan
+          cmake -DCONAN=conan "-DREPO=${GITHUB_WORKSPACE}" "-DWORK=${RUNNER_TEMP}/conan" -DVERSION=0.2.0 -P tests/conan/run_conan.cmake

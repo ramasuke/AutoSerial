@@ -1,0 +1,1 @@
+The projects that `.github/workflows/install.yml` builds on a clean machine, written the way the top-level README tells a user to write them. `src` holds the sources they share; the workflow copies them next to each project.
