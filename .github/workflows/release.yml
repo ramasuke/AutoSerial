@@ -1,0 +1,44 @@
+name: Release
+
+# v0.2.0 のようなタグを push すると、nupkg と Windows の exe を作って
+# GitHub のリリースに載せる。nuget.org への公開は、ここでは行わない。
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Configure
+        run: cmake --preset package
+      - name: Check that the tag matches the project version
+        run: |
+          version=$(grep -m1 '^CMAKE_PROJECT_VERSION:' build/package/CMakeCache.txt | cut -d= -f2)
+          echo "tag=${GITHUB_REF_NAME} project=v${version}"
+          test "${GITHUB_REF_NAME}" = "v${version}"
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+      - name: Build
+        run: cmake --build --preset package
+      - name: Test
+        run: ctest --test-dir build/package --output-on-failure
+      - name: Collect the files
+        run: |
+          mkdir dist
+          cp "build/package/nuget/AutoSerial.${VERSION}.nupkg" dist/
+          mkdir tool
+          cp build/package/tools/auto_serial_gen.exe LICENSE tool/
+          (cd tool && 7z a "../dist/auto_serial_gen-${VERSION}-windows-x64.zip" auto_serial_gen.exe LICENSE)
+          (cd dist && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes --verify-tag
