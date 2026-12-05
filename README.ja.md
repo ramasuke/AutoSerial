@@ -2,7 +2,19 @@
 
 [English](README.md)
 
-メンバーの一覧を手で書かない、C++20 のシリアライズです。型に `AUTO_SERIAL` を付けると、小さなツール `auto_serial_gen` がビルドのたびにメンバーを拾います。
+メンバーの一覧を手で書かない、C++20 のシリアライズです。
+
+## 使い方
+
+### 1. 入れる
+
+| 使っているもの | やること |
+|---|---|
+| Visual Studio | NuGet のパッケージ `AutoSerial` を入れる |
+| CMake | [CMake (FetchContent)](#cmake-fetchcontent) の 5 行を足す |
+| vcpkg・Conan | [導入](#導入) を見る |
+
+### 2. 型に `AUTO_SERIAL` を付ける
 
 ```cpp
 // boss.h
@@ -11,15 +23,10 @@
 
 #include "auto_serial/marker.h"
 
-class AUTO_SERIAL Boss
+struct AUTO_SERIAL Boss
 {
-public:
-	Boss() = default;
-	Boss(int hp, std::string name) : hp_(hp), name_(std::move(name)) {}
-
-private:
-	int hp_ = 0;          // private のメンバーも、friend を書かずに読めます
-	std::string name_;
+	int hp = 0;
+	std::string name;
 };
 
 struct AUTO_SERIAL Stage
@@ -29,27 +36,111 @@ struct AUTO_SERIAL Stage
 };
 ```
 
+### 3. ビルドする
+
+ビルドすると、`boss.h` の隣に `boss.auto_serial.h` ができます。手で何かを実行する必要はありません。
+
+### 4. 書いて、読む
+
+`auto_serial/auto_serial.h` と、できたヘッダーを include します。
+
 ```cpp
 // main.cc
 #include "auto_serial/auto_serial.h"
-#include "boss.auto_serial.h"  // boss.h の隣にできる。boss.h も読む
+#include "boss.auto_serial.h"
 
 int main()
 {
-	const Stage stage{{{100, "first"}, {5, "second"}}, 1.5f};
+	Stage stage;
+	stage.bosses.push_back({100, "first"});
+	stage.time = 1.5f;
 
-	auto bytes = auto_serial::Write(stage);              // Expected<std::vector<std::byte>>
-	auto loaded = auto_serial::Read<Stage>(*bytes);      // Expected<Stage>
-	auto json = auto_serial::ToJson(stage);              // Expected<std::string>
-	return loaded ? 0 : 1;
+	// 書く。結果の中身は std::vector<std::byte>。
+	auto bytes = auto_serial::Write(stage);
+	if (!bytes)
+	{
+		return 1;
+	}
+
+	// 読み戻す。
+	auto loaded = auto_serial::Read<Stage>(*bytes);
+	if (!loaded)
+	{
+		return 1;
+	}
+	return loaded->bosses.size() == 1 ? 0 : 1;
 }
 ```
 
-- **メンバーの一覧を保守しなくてよい。** ツールがヘッダーを読み、隣に `x.auto_serial.h` を書きます。
-- **古いデータを読める。** メンバーごとに番号が付き、`auto_serial.lock` に残ります。メンバーを足し引きしても、その前に書いたデータを読めます。
-- **書式は 3 つ。** `Evolving` (既定。番号つき)、`Fixed` (値だけ。いちばん小さい)、JSON。
-- **例外を投げない。** どの関数も `Expected<T>` を返します。C++23 では `std::expected` です。
-- **依存がない。** ライブラリはヘッダーだけで、ツールは標準ライブラリだけで動きます。libclang は要りません。
+### 5. `auto_serial.lock` をコミットする
+
+最初のビルドで `auto_serial.lock` ができます。コミットしてください。あとでメンバーを足し引きしても古いデータを読めるのは、このファイルがあるからです。`boss.auto_serial.h` はコミットしなくてかまいません。
+
+### 次にやりたくなること
+
+ファイルに保存して、読み込む:
+
+```cpp
+auto bytes = auto_serial::Write(stage);
+std::ofstream("stage.bin", std::ios::binary)
+    .write(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+
+std::ifstream file("stage.bin", std::ios::binary);
+std::vector<char> data(std::istreambuf_iterator<char>(file), {});
+auto loaded = auto_serial::Read<Stage>(std::as_bytes(std::span(data)));
+```
+
+JSON にする:
+
+```cpp
+auto json = auto_serial::ToJson(stage);            // 中身は std::string
+auto loaded = auto_serial::FromJson<Stage>(*json);
+```
+
+失敗した理由を見る:
+
+```cpp
+auto loaded = auto_serial::Read<Stage>(data);
+if (!loaded)
+{
+	std::cerr << auto_serial::ToString(loaded.error()) << '\n';  // bosses[2].hp: type mismatch
+}
+```
+
+書かないメンバーを作る:
+
+```cpp
+struct AUTO_SERIAL Boss
+{
+	int hp = 0;
+	AUTO_SERIAL_SKIP int cached_damage = 0;  // 書かれない
+};
+```
+
+private のメンバーを持つクラスに使う。足すものはありません:
+
+```cpp
+class AUTO_SERIAL Boss
+{
+public:
+	Boss() = default;
+
+private:
+	int hp_ = 0;
+	std::string name_;
+};
+```
+
+両側が同じビルドのとき (通信、キャッシュ) に、データを小さくする:
+
+```cpp
+auto bytes = auto_serial::Write<auto_serial::Fixed>(stage);
+auto loaded = auto_serial::Read<Stage, auto_serial::Fixed>(*bytes);
+```
+
+メンバーを足す・消す: 構造体を書き換えてビルドするだけです。その前に書いたデータも読めます。足したメンバーは既定の値のままになります。
+
+ここから下は、調べるための資料です。
 
 ## 導入
 
@@ -229,6 +320,14 @@ class AUTO_SERIAL Slot
 | `kBadValue` | 値がメンバーの型に入らない (範囲の外、0 と 1 以外の `bool`) |
 | `kSyntax` | JSON の書き方が正しくない |
 | `kNotRepresentable` | その書式では表せない値 (JSON の NaN) |
+
+## 仕組み
+
+- **メンバーの一覧を保守しなくてよい。** ツールがヘッダーを読み、隣に `x.auto_serial.h` を書きます。
+- **古いデータを読める。** メンバーごとに番号が付き、`auto_serial.lock` に残ります。メンバーを足し引きしても、その前に書いたデータを読めます。
+- **書式は 3 つ。** `Evolving` (既定。番号つき)、`Fixed` (値だけ。いちばん小さい)、JSON。
+- **例外を投げない。** どの関数も `Expected<T>` を返します。C++23 では `std::expected` です。
+- **依存がない。** ライブラリはヘッダーだけで、ツールは標準ライブラリだけで動きます。libclang は要りません。
 
 ## 動く環境
 

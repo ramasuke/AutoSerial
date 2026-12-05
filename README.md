@@ -2,7 +2,19 @@
 
 [日本語](README.ja.md)
 
-C++20 serialization without hand-written member lists. Put `AUTO_SERIAL` on a type, and a small tool, `auto_serial_gen`, lists its members before each build.
+C++20 serialization without hand-written member lists.
+
+## How to use
+
+### 1. Install
+
+| You use | Do this |
+|---|---|
+| Visual Studio | Install the NuGet package `AutoSerial` |
+| CMake | Add the five lines in [CMake (FetchContent)](#cmake-fetchcontent) |
+| vcpkg, Conan | See [Install](#install) |
+
+### 2. Put `AUTO_SERIAL` on your type
 
 ```cpp
 // boss.h
@@ -11,15 +23,10 @@ C++20 serialization without hand-written member lists. Put `AUTO_SERIAL` on a ty
 
 #include "auto_serial/marker.h"
 
-class AUTO_SERIAL Boss
+struct AUTO_SERIAL Boss
 {
-public:
-	Boss() = default;
-	Boss(int hp, std::string name) : hp_(hp), name_(std::move(name)) {}
-
-private:
-	int hp_ = 0;          // private members work without a friend declaration
-	std::string name_;
+	int hp = 0;
+	std::string name;
 };
 
 struct AUTO_SERIAL Stage
@@ -29,27 +36,111 @@ struct AUTO_SERIAL Stage
 };
 ```
 
+### 3. Build
+
+The build writes `boss.auto_serial.h` next to `boss.h`. You do not run anything by hand.
+
+### 4. Write and read
+
+Include `auto_serial/auto_serial.h` and the generated header.
+
 ```cpp
 // main.cc
 #include "auto_serial/auto_serial.h"
-#include "boss.auto_serial.h"  // generated next to boss.h; it includes boss.h
+#include "boss.auto_serial.h"
 
 int main()
 {
-	const Stage stage{{{100, "first"}, {5, "second"}}, 1.5f};
+	Stage stage;
+	stage.bosses.push_back({100, "first"});
+	stage.time = 1.5f;
 
-	auto bytes = auto_serial::Write(stage);              // Expected<std::vector<std::byte>>
-	auto loaded = auto_serial::Read<Stage>(*bytes);      // Expected<Stage>
-	auto json = auto_serial::ToJson(stage);              // Expected<std::string>
-	return loaded ? 0 : 1;
+	// Write: the result holds a std::vector<std::byte>.
+	auto bytes = auto_serial::Write(stage);
+	if (!bytes)
+	{
+		return 1;
+	}
+
+	// Read it back.
+	auto loaded = auto_serial::Read<Stage>(*bytes);
+	if (!loaded)
+	{
+		return 1;
+	}
+	return loaded->bosses.size() == 1 ? 0 : 1;
 }
 ```
 
-- **No member lists to maintain.** The tool reads your headers and writes `x.auto_serial.h` next to them.
-- **Old data stays readable.** Each member gets a number, kept in `auto_serial.lock`. You can add and remove members and still read data written before the change.
-- **Three formats.** `Evolving` (the default, numbered members), `Fixed` (values only, smallest), and JSON.
-- **No exceptions.** Every function returns `Expected<T>`, which is `std::expected` in C++23.
-- **No dependencies.** The library is header-only, and the tool uses only the standard library. It does not need libclang.
+### 5. Commit `auto_serial.lock`
+
+The first build makes `auto_serial.lock`. Commit it. It is what lets you add and remove members later and still read old data. You do not need to commit `boss.auto_serial.h`.
+
+### Things you will want next
+
+Save to a file and load it:
+
+```cpp
+auto bytes = auto_serial::Write(stage);
+std::ofstream("stage.bin", std::ios::binary)
+    .write(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+
+std::ifstream file("stage.bin", std::ios::binary);
+std::vector<char> data(std::istreambuf_iterator<char>(file), {});
+auto loaded = auto_serial::Read<Stage>(std::as_bytes(std::span(data)));
+```
+
+Use JSON:
+
+```cpp
+auto json = auto_serial::ToJson(stage);            // holds a std::string
+auto loaded = auto_serial::FromJson<Stage>(*json);
+```
+
+See why a call failed:
+
+```cpp
+auto loaded = auto_serial::Read<Stage>(data);
+if (!loaded)
+{
+	std::cerr << auto_serial::ToString(loaded.error()) << '\n';  // bosses[2].hp: type mismatch
+}
+```
+
+Leave a member out:
+
+```cpp
+struct AUTO_SERIAL Boss
+{
+	int hp = 0;
+	AUTO_SERIAL_SKIP int cached_damage = 0;  // not written
+};
+```
+
+Use a class with private members. Nothing extra to write:
+
+```cpp
+class AUTO_SERIAL Boss
+{
+public:
+	Boss() = default;
+
+private:
+	int hp_ = 0;
+	std::string name_;
+};
+```
+
+Make the data smaller when both sides are the same build (networking, caches):
+
+```cpp
+auto bytes = auto_serial::Write<auto_serial::Fixed>(stage);
+auto loaded = auto_serial::Read<Stage, auto_serial::Fixed>(*bytes);
+```
+
+Add or remove a member: just edit the struct and build. Data written before the change still loads; a new member keeps its default value.
+
+The rest of this page is reference.
 
 ## Install
 
@@ -229,6 +320,14 @@ A failed call returns an `Error` with `code`, `path` (where it happened, such as
 | `kBadValue` | The value does not fit the member (out of range, a `bool` that is not 0 or 1) |
 | `kSyntax` | The JSON is malformed |
 | `kNotRepresentable` | The format cannot hold the value (NaN in JSON) |
+
+## How it works
+
+- **No member lists to maintain.** The tool reads your headers and writes `x.auto_serial.h` next to them.
+- **Old data stays readable.** Each member gets a number, kept in `auto_serial.lock`. You can add and remove members and still read data written before the change.
+- **Three formats.** `Evolving` (the default, numbered members), `Fixed` (values only, smallest), and JSON.
+- **No exceptions.** Every function returns `Expected<T>`, which is `std::expected` in C++23.
+- **No dependencies.** The library is header-only, and the tool uses only the standard library. It does not need libclang.
 
 ## Requirements
 
