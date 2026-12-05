@@ -99,7 +99,7 @@ Pass `-DCMAKE_PREFIX_PATH=<prefix>` when you configure your project.
 The port is in this repository, under [packaging/vcpkg/ports](packaging/vcpkg/ports). Until it is in the vcpkg registry, use it as an overlay port:
 
 ```
-git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+git clone https://github.com/ramasuke/AutoSerial.git
 vcpkg install autoserial --overlay-ports=AutoSerial/packaging/vcpkg/ports
 ```
 
@@ -110,7 +110,7 @@ Then use `find_package(AutoSerial REQUIRED)` as above, with the vcpkg toolchain 
 The recipe is in this repository, under [packaging/conan](packaging/conan). Until it is in Conan Center, build the package from the recipe:
 
 ```
-git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+git clone https://github.com/ramasuke/AutoSerial.git
 conan create AutoSerial/packaging/conan/all --version 0.2.0
 ```
 

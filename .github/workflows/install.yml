@@ -1,10 +1,9 @@
 name: Install
 
 # 公開したものを、何もない VM に README の手順のまま入れてビルドする。
-# リリースを公開したときと、手で動かしたときに走る。
+# vcpkg の port は、タグを打ったあとにそのハッシュを main に書いてから使えるので、
+# リリースと同時には走らせず、手で動かす。
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       version:
@@ -13,7 +12,7 @@ on:
         default: 0.2.0
 
 env:
-  VERSION: ${{ github.event.inputs.version || '' }}
+  VERSION: ${{ github.event.inputs.version }}
 
 jobs:
   cmake:
@@ -37,7 +36,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Version
-        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+        run: echo "VERSION=${VERSION}"
       - name: Install AutoSerial (find_package)
         if: matrix.mode == 'find'
         run: |
@@ -72,10 +71,10 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Version
-        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+        run: echo "VERSION=${VERSION}"
       - name: Install AutoSerial
         run: |
-          git clone --branch "v${VERSION}" https://github.com/ramasuke/AutoSerial.git "${RUNNER_TEMP}/AutoSerial"
+          git clone https://github.com/ramasuke/AutoSerial.git "${RUNNER_TEMP}/AutoSerial"
           "${VCPKG_INSTALLATION_ROOT}/vcpkg" install autoserial "--overlay-ports=${RUNNER_TEMP}/AutoSerial/packaging/vcpkg/ports"
       - name: Build the sample
         run: |
@@ -96,7 +95,7 @@ jobs:
           sparse-checkout: tests/install
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Version
-        run: echo "VERSION=${VERSION:-${GITHUB_REF_NAME#v}}" >> "$GITHUB_ENV"
+        run: echo "VERSION=${VERSION}"
       - name: Build the sample
         working-directory: tests/install/nuget
         run: |

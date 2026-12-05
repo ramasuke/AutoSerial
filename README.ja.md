@@ -99,7 +99,7 @@ target_link_libraries(game PRIVATE auto_serial::auto_serial)
 port はこのリポジトリの [packaging/vcpkg/ports](packaging/vcpkg/ports) にあります。vcpkg の本家に入るまでは、overlay port として使います。
 
 ```
-git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+git clone https://github.com/ramasuke/AutoSerial.git
 vcpkg install autoserial --overlay-ports=AutoSerial/packaging/vcpkg/ports
 ```
 
@@ -110,7 +110,7 @@ vcpkg install autoserial --overlay-ports=AutoSerial/packaging/vcpkg/ports
 recipe はこのリポジトリの [packaging/conan](packaging/conan) にあります。Conan Center に入るまでは、recipe からパッケージを作ります。
 
 ```
-git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+git clone https://github.com/ramasuke/AutoSerial.git
 conan create AutoSerial/packaging/conan/all --version 0.2.0
 ```
 
