@@ -5,4 +5,6 @@
   <Default Extension="targets" ContentType="application/octet" />
   <Default Extension="exe" ContentType="application/octet" />
   <Default Extension="h" ContentType="application/octet" />
+  <Default Extension="md" ContentType="application/octet" />
+  <Default Extension="txt" ContentType="application/octet" />
 </Types>

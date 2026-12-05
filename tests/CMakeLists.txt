@@ -56,14 +56,14 @@ add_test(NAME readme_tables
 	COMMAND ${CMAKE_COMMAND} -DREPO=${PROJECT_SOURCE_DIR}
 		-P ${CMAKE_CURRENT_SOURCE_DIR}/readme/check_tables.cmake)
 
-add_test(NAME auto_serial_gen_versionCOMMAND auto_serial_gen --version)
+add_test(NAME auto_serial_gen_version COMMAND auto_serial_gen --version)
 set_tests_properties(auto_serial_gen_version PROPERTIES
 	PASS_REGULAR_EXPRESSION "^auto_serial_gen ${PROJECT_VERSION}[\r\n]+$")
 
 # NuGet のパッケージを、VS が書き足すのと同じ Import を持つ vcxproj で
 # 復元・ビルド・実行する。
 if(AUTO_SERIAL_BUILD_NUGET AND WIN32)
-	find_program(AUTO_SERIAL_MSBUILD msbuild
+	find_program(AUTO_SERIAL_MSBUILD msbuild REQUIRED
 		HINTS "C:/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin")
 	add_test(NAME msbuild_nuget_sample
 		COMMAND ${CMAKE_COMMAND}

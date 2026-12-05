@@ -3,8 +3,14 @@
   <metadata>
     <id>AutoSerial</id>
     <version>@PROJECT_VERSION@</version>
-    <authors>AutoSerial authors</authors>
+    <authors>ramasuke</authors>
     <description>C++20 serialization. Mark a type with AUTO_SERIAL and auto_serial_gen lists its members before each build.</description>
-    <tags>native C++ serialization codegen</tags>
+    <license type="expression">MIT</license>
+    <projectUrl>@AUTO_SERIAL_URL@</projectUrl>
+    <repository type="git" url="@AUTO_SERIAL_URL@.git"@AUTO_SERIAL_NUSPEC_COMMIT@ />
+    <readme>README.md</readme>
+    <copyright>Copyright (c) 2026 ramasuke</copyright>
+    <releaseNotes>@AUTO_SERIAL_URL@/releases/tag/v@PROJECT_VERSION@</releaseNotes>
+    <tags>native C++ cpp serialization codegen</tags>
   </metadata>
 </package>
