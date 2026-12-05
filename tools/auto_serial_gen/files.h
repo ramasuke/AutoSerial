@@ -27,11 +27,10 @@ WriteResult WriteIfChanged(const std::filesystem::path& path,
                            const std::string& content,
                            Diagnostics& diagnostics);
 
-// ファイルはそのまま、フォルダは中のヘッダー (生成物を除く) を全部。
+// ファイルはそのまま、フォルダは中のヘッダーを全部。どちらも生成物は除く。
 // 無いものは AS0400。
 std::vector<std::filesystem::path> CollectHeaders(
-    const std::vector<std::filesystem::path>& inputs,
-    Diagnostics& diagnostics);
+    const std::vector<std::filesystem::path>& inputs, Diagnostics& diagnostics);
 
 // output_directory に置く生成物から source を #include する文字列。
 std::string IncludePath(const std::filesystem::path& source,

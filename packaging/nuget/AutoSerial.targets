@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  AutoSerial の MSBuild の入口。NuGet でインストールすると vcxproj が Import する。
+  コンパイルの前に auto_serial_gen を呼び、ClInclude のヘッダーから x.auto_serial.h を作る。
+
+  vcxproj (か Directory.Build.props) で変えられるプロパティ:
+    AutoSerialEnabled        false で生成を止める (include パスだけ足す)
+    AutoSerialLockFile       メンバーの番号のファイル。既定は $(ProjectDir)auto_serial.lock
+    AutoSerialIgnoreMacros   メンバーを作らないマクロの名前。; で区切る
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <AutoSerialEnabled Condition="'$(AutoSerialEnabled)' == ''">true</AutoSerialEnabled>
+    <AutoSerialLockFile Condition="'$(AutoSerialLockFile)' == ''">$(ProjectDir)auto_serial.lock</AutoSerialLockFile>
+    <_AutoSerialRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</_AutoSerialRoot>
+    <_AutoSerialGenerator>$(_AutoSerialRoot)\tools\auto_serial_gen.exe</_AutoSerialGenerator>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(_AutoSerialRoot)\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <!-- 引数はファイルに書いて渡す。ヘッダーが多くてもコマンドの長さの上限に当たらない。 -->
+  <Target Name="_AutoSerialWriteArguments"
+          Condition="'$(AutoSerialEnabled)' == 'true' and '@(ClInclude)' != ''">
+    <PropertyGroup>
+      <_AutoSerialArgumentFile>$([MSBuild]::NormalizeDirectory($(ProjectDir), $(IntDir)))auto_serial.rsp</_AutoSerialArgumentFile>
+      <_AutoSerialStampFile>$([MSBuild]::NormalizeDirectory($(ProjectDir), $(IntDir)))auto_serial.stamp</_AutoSerialStampFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_AutoSerialIgnoreMacro Include="$(AutoSerialIgnoreMacros)" />
+      <_AutoSerialArgument Include="--lock;$(AutoSerialLockFile)" />
+      <_AutoSerialArgument Include="@(_AutoSerialIgnoreMacro->'--ignore-macro;%(Identity)')" />
+      <_AutoSerialArgument Include="@(ClInclude->'%(FullPath)')" />
+      <_AutoSerialInput Include="@(ClInclude);$(_AutoSerialArgumentFile)" />
+      <_AutoSerialInput Include="$(AutoSerialLockFile)" Condition="Exists('$(AutoSerialLockFile)')" />
+    </ItemGroup>
+    <MakeDir Directories="$([MSBuild]::NormalizeDirectory($(ProjectDir), $(IntDir)))" />
+    <WriteLinesToFile File="$(_AutoSerialArgumentFile)"
+                      Lines="@(_AutoSerialArgument)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true"
+                      Encoding="utf-8" />
+  </Target>
+
+  <!-- ヘッダーも lock も引数も変わっていなければ呼ばない。 -->
+  <Target Name="AutoSerialGenerate"
+          BeforeTargets="ClCompile"
+          DependsOnTargets="_AutoSerialWriteArguments"
+          Condition="'$(AutoSerialEnabled)' == 'true' and '@(ClInclude)' != ''"
+          Inputs="@(_AutoSerialInput)"
+          Outputs="$(_AutoSerialStampFile)">
+    <Error Condition="!Exists('$(_AutoSerialGenerator)')"
+           Text="AutoSerial: $(_AutoSerialGenerator) が見つかりません。パッケージを復元し直してください。" />
+    <Exec Command="&quot;$(_AutoSerialGenerator)&quot; &quot;@$(_AutoSerialArgumentFile)&quot;"
+          WorkingDirectory="$(ProjectDir)"
+          StdOutEncoding="utf-8"
+          StdErrEncoding="utf-8"
+          IgnoreExitCode="true">
+      <Output TaskParameter="ExitCode" PropertyName="_AutoSerialExitCode" />
+    </Exec>
+    <!-- 読めない書き方は、ツールが元のヘッダーの行に付けたエラー (boss.h(12,3): error AS....)
+         として出る。ここでは MSBuild の長い「コマンドが失敗した」の代わりに短く止める。 -->
+    <Error Condition="'$(_AutoSerialExitCode)' != '0'"
+           Text="auto_serial_gen stopped the build (exit code $(_AutoSerialExitCode)). See the errors above." />
+    <Touch Files="$(_AutoSerialStampFile)" AlwaysCreate="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_AutoSerialStampFile);$(_AutoSerialArgumentFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

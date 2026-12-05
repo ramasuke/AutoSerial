@@ -14,8 +14,8 @@ using testing::ParseText;
 
 RecordType Type(std::string_view members)
 {
-	auto parsed = ParseText("struct AUTO_SERIAL Save { " +
-	                        std::string(members) + " };");
+	auto parsed =
+	    ParseText("struct AUTO_SERIAL Save { " + std::string(members) + " };");
 	EXPECT_FALSE(parsed.diagnostics.HasErrors());
 	return parsed.types.at(0);
 }
@@ -28,8 +28,7 @@ constexpr std::string_view kHeader =
 TEST(LockTest, NumbersNewMembersInOrder)
 {
 	Lock lock;
-	Diagnostics diagnostics;
-	lock.Update(Type("int hp; float angle;"), false, "t.h", diagnostics);
+	lock.Update(Type("int hp; float angle;"));
 	EXPECT_EQ(lock.Serialize(),
 	          std::string(kHeader) + "Save hp 1\nSave angle 2\n");
 }
@@ -40,10 +39,8 @@ TEST(LockTest, RetiresRemovedMembersAndNeverReusesNumbers)
 	Diagnostics diagnostics;
 	ASSERT_TRUE(lock.Load("Save hp 1\nSave angle 2\nSave shots 3\n", "lock",
 	                      diagnostics));
-	lock.Update(Type("int hp; int shots;"), false, "t.h", diagnostics);
-	lock.Update(Type("int hp; int shots; int phase; float angle;"), false,
-	            "t.h", diagnostics);
-	EXPECT_FALSE(diagnostics.HasErrors());
+	lock.Update(Type("int hp; int shots;"));
+	lock.Update(Type("int hp; int shots; int phase; float angle;"));
 	EXPECT_EQ(lock.Serialize(), std::string(kHeader) +
 	                                "Save hp 1\nSave angle 2 retired\n"
 	                                "Save shots 3\nSave phase 4\n"
@@ -51,18 +48,12 @@ TEST(LockTest, RetiresRemovedMembersAndNeverReusesNumbers)
 	EXPECT_EQ(lock.IdOf("Save", "angle"), 5);
 }
 
-TEST(LockTest, StopsWhenMembersDisappearAndAppearTogether)
+TEST(LockTest, RenamedMemberGetsNewNumber)
 {
 	Lock lock;
 	Diagnostics diagnostics;
 	ASSERT_TRUE(lock.Load("Save hp 1\nSave angle 2\n", "lock", diagnostics));
-	lock.Update(Type("int hp; float rotation;"), false, "t.h", diagnostics);
-	EXPECT_EQ(ErrorCodes(diagnostics), std::vector<std::string>{"AS0301"});
-	EXPECT_EQ(lock.IdOf("Save", "angle"), 2);
-
-	Diagnostics accepted;
-	lock.Update(Type("int hp; float rotation;"), true, "t.h", accepted);
-	EXPECT_FALSE(accepted.HasErrors());
+	lock.Update(Type("int hp; float rotation;"));
 	EXPECT_EQ(lock.IdOf("Save", "rotation"), 3);
 	EXPECT_EQ(lock.IdOf("Save", "angle"), std::nullopt);
 }

@@ -48,3 +48,18 @@ endforeach()
 include(GoogleTest)
 gtest_discover_tests(auto_serial_tests)
 gtest_discover_tests(auto_serial_gen_tests)
+
+# NuGet のパッケージを、VS が書き足すのと同じ Import を持つ vcxproj で
+# 復元・ビルド・実行する。
+if(AUTO_SERIAL_BUILD_NUGET AND WIN32)
+	find_program(AUTO_SERIAL_MSBUILD msbuild
+		HINTS "C:/Program Files/Microsoft Visual Studio/2022/Community/MSBuild/Current/Bin")
+	add_test(NAME msbuild_nuget_sample
+		COMMAND ${CMAKE_COMMAND}
+			-DMSBUILD=${AUTO_SERIAL_MSBUILD}
+			-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/msbuild
+			-DWORK=${CMAKE_CURRENT_BINARY_DIR}/msbuild_test
+			-DFEED=${AUTO_SERIAL_NUGET_FEED}
+			-DVERSION=${PROJECT_VERSION}
+			-P ${CMAKE_CURRENT_SOURCE_DIR}/msbuild/run_sample.cmake)
+endif()

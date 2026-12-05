@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>AutoSerial</id>
+    <version>@PROJECT_VERSION@</version>
+    <authors>AutoSerial authors</authors>
+    <description>C++20 serialization. Mark a type with AUTO_SERIAL and auto_serial_gen lists its members before each build.</description>
+    <tags>native C++ serialization codegen</tags>
+  </metadata>
+</package>

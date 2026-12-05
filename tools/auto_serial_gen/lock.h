@@ -24,13 +24,8 @@ public:
 	          const std::string& file,
 	          Diagnostics& diagnostics);
 
-	// 型の今のメンバーに合わせて、番号を振り、消えたものを引退させる。
-	// 消えた名前と増えた名前が同時にあると、改名なのか消したのか
-	// 分からないので、accept_removal でなければエラーにする。
-	void Update(const RecordType& type,
-	            bool accept_removal,
-	            const std::string& file,
-	            Diagnostics& diagnostics);
+	// 型の今のメンバーに合わせて、増えたものに番号を振り、消えたものを引退させる。
+	void Update(const RecordType& type);
 
 	std::optional<int> IdOf(const std::string& type,
 	                        const std::string& field) const;

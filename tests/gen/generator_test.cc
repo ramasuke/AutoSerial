@@ -18,7 +18,7 @@ std::string Generate(const std::string_view source)
 	Lock lock;
 	for (const RecordType& type : types)
 	{
-		lock.Update(type, false, "t.h", diagnostics);
+		lock.Update(type);
 	}
 	return GenerateHeader("t.h", "t.h", types, lock);
 }
@@ -95,7 +95,8 @@ TEST(GeneratorTest, ReadsPrivateMembersDirectlyWithFriend)
 {
 	const std::string out =
 	    Generate("class AUTO_SERIAL B { AUTO_SERIAL_FRIEND(B); int hp_; };");
-	EXPECT_NE(out.find("visitor.Field(1, \"hp_\", self.hp_);"), std::string::npos);
+	EXPECT_NE(out.find("visitor.Field(1, \"hp_\", self.hp_);"),
+	          std::string::npos);
 	EXPECT_EQ(out.find("Fill<"), std::string::npos);
 }
 
@@ -150,7 +151,8 @@ TEST(GeneratorTest, TellsGeneratedFileNames)
 
 TEST(GeneratorTest, RecognizesItsOwnOutput)
 {
-	EXPECT_TRUE(IsGeneratedContent(Generate("struct AUTO_SERIAL S { int a; };")));
+	EXPECT_TRUE(
+	    IsGeneratedContent(Generate("struct AUTO_SERIAL S { int a; };")));
 	EXPECT_FALSE(IsGeneratedContent("#pragma once\n"));
 	EXPECT_FALSE(IsGeneratedContent(""));
 }

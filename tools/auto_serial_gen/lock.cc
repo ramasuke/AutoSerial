@@ -42,18 +42,14 @@ bool Lock::Load(std::string_view text,
 	return true;
 }
 
-void Lock::Update(const RecordType& type,
-                  const bool accept_removal,
-                  const std::string& file,
-                  Diagnostics& diagnostics)
+void Lock::Update(const RecordType& type)
 {
 	std::vector<std::string> current;
 	for (const auto& entry : type.entries)
 	{
 		if (entry.kind == auto_serial_gen::Entry::Kind::kField &&
 		    !entry.field.skipped &&
-		    std::ranges::find(current, entry.field.name) ==
-		        current.end())
+		    std::ranges::find(current, entry.field.name) == current.end())
 		{
 			current.push_back(entry.field.name);
 		}
@@ -62,8 +58,8 @@ void Lock::Update(const RecordType& type,
 	std::vector<std::string> removed;
 	for (const Entry& entry : entries)
 	{
-		if (!entry.retired && std::ranges::find(current,
-		                                        entry.field) == current.end())
+		if (!entry.retired &&
+		    std::ranges::find(current, entry.field) == current.end())
 		{
 			removed.push_back(entry.field);
 		}
@@ -79,24 +75,6 @@ void Lock::Update(const RecordType& type,
 			added.push_back(name);
 		}
 	}
-	if (!removed.empty() && !added.empty() && !accept_removal)
-	{
-		std::string message = "in '" + type.QualifiedName() + "', ";
-		for (std::size_t k = 0; k < removed.size(); ++k)
-		{
-			message += (k > 0 ? ", '" : "'") + removed[k] + "'";
-		}
-		message += " disappeared and ";
-		for (std::size_t k = 0; k < added.size(); ++k)
-		{
-			message += (k > 0 ? ", '" : "'") + added[k] + "'";
-		}
-		message +=
-		    " appeared. Renaming loses the old data. If the members were "
-		    "removed, run again with --accept-removal";
-		diagnostics.Error(file, type.line, type.column, "AS0301", message);
-		return;
-	}
 	int next = 1;
 	for (const Entry& entry : entries)
 	{
@@ -104,8 +82,7 @@ void Lock::Update(const RecordType& type,
 	}
 	for (Entry& entry : entries)
 	{
-		if (std::ranges::find(removed, entry.field) !=
-		    removed.end())
+		if (std::ranges::find(removed, entry.field) != removed.end())
 		{
 			entry.retired = true;
 		}
@@ -143,8 +120,8 @@ std::string Lock::Serialize() const
 	for (const auto& [type, entries] : types_)
 	{
 		std::vector<Entry> sorted = entries;
-		std::ranges::sort(sorted,
-		                  [](const Entry& a, const Entry& b) { return a.id < b.id; });
+		std::ranges::sort(
+		    sorted, [](const Entry& a, const Entry& b) { return a.id < b.id; });
 		for (const auto& [field, id, retired] : sorted)
 		{
 			text += type + ' ' + field + ' ' + std::to_string(id) +

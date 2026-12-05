@@ -74,7 +74,11 @@ std::vector<fs::path> CollectHeaders(const std::vector<fs::path>& inputs,
 		}
 		else if (fs::is_regular_file(input, error))
 		{
-			files.push_back(input);
+			// MSBuild は生成物も ClInclude として渡してくることがある。
+			if (!IsGeneratedFileName(input))
+			{
+				files.push_back(input);
+			}
 		}
 		else
 		{

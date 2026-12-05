@@ -76,10 +76,11 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 		return report();
 	}
 
-	// 2. lock を今の型に合わせる。印の付いた型が無ければ lock ファイルに触らない。
-	const bool has_types = std::ranges::any_of(
-	    parsed_headers,
-	    [](const ParsedHeader& header) { return !header.types.empty(); });
+	// 2. lock を今の型に合わせる。印の付いた型が無ければ lock
+	// ファイルに触らない。
+	const bool has_types =
+	    std::ranges::any_of(parsed_headers, [](const ParsedHeader& header)
+	                        { return !header.types.empty(); });
 	Lock lock;
 	if (has_types)
 	{
@@ -93,8 +94,7 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 		{
 			for (const RecordType& type : types)
 			{
-				lock.Update(type, options.accept_removal(), path.string(),
-				            diagnostics);
+				lock.Update(type);
 			}
 		}
 		if (diagnostics.HasErrors())
@@ -109,8 +109,7 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 	for (const auto& [path, types] : parsed_headers)
 	{
 		std::error_code error;
-		const fs::path directory =
-		    options.OutputDirectoryFor(path, error);
+		const fs::path directory = options.OutputDirectoryFor(path, error);
 		const fs::path output = directory / GeneratedFileName(path);
 		if (types.empty())
 		{
@@ -122,9 +121,9 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 			continue;
 		}
 		fs::create_directories(directory, error);
-		const std::string content = GenerateHeader(
-		    path.filename().string(),
-		    IncludePath(path, directory), types, lock);
+		const std::string content =
+		    GenerateHeader(path.filename().string(),
+		                   IncludePath(path, directory), types, lock);
 		const WriteResult result = WriteIfChanged(output, content, diagnostics);
 		written += result == WriteResult::kWritten;
 		unchanged += result == WriteResult::kUnchanged;
