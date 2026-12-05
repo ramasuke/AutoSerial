@@ -1,0 +1,15 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+# 使う側が /utf-8 を付けていなくても MSVC が UTF-8 として読むよう、
+# 公開するヘッダーには BOM を付ける。
+[include/**.h]
+charset = utf-8-bom
+
+[*.{h,cc,txt,cmake}]
+indent_style = tab
+indent_size = 4
