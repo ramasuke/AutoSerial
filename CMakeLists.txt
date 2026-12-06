@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(AutoSerial VERSION 0.2.1 LANGUAGES CXX)
+project(AutoSerial VERSION 0.2.2 LANGUAGES CXX)
 
 # ヘッダーの版は手で書く。ここの版とずれたまま出さないよう、構成で止める。
 file(READ include/auto_serial/version.h version_header)
