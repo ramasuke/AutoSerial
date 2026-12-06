@@ -158,7 +158,7 @@ That adds the include path and a build step that reads the headers in the projec
 include(FetchContent)
 FetchContent_Declare(AutoSerial
 	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
-	GIT_TAG v0.2.0)
+	GIT_TAG v0.2.1)
 FetchContent_MakeAvailable(AutoSerial)
 
 add_executable(game main.cc)
@@ -170,7 +170,7 @@ Linking `auto_serial::auto_serial` is all you write. The tool is built from sour
 ### CMake (find_package)
 
 ```
-git clone --branch v0.2.0 https://github.com/ramasuke/AutoSerial.git
+git clone --branch v0.2.1 https://github.com/ramasuke/AutoSerial.git
 cmake -S AutoSerial -B AutoSerial/build -DCMAKE_BUILD_TYPE=Release -DAUTO_SERIAL_BUILD_TESTS=OFF
 cmake --build AutoSerial/build
 cmake --install AutoSerial/build --prefix <prefix>
@@ -202,10 +202,10 @@ The recipe is in this repository, under [packaging/conan](packaging/conan). Unti
 
 ```
 git clone https://github.com/ramasuke/AutoSerial.git
-conan create AutoSerial/packaging/conan/all --version 0.2.0
+conan create AutoSerial/packaging/conan/all --version 0.2.1
 ```
 
-Then add `autoserial/0.2.0` to the requirements of your project and use `find_package(AutoSerial REQUIRED)` as above.
+Then add `autoserial/0.2.1` to the requirements of your project and use `find_package(AutoSerial REQUIRED)` as above.
 
 ## Marking types
 

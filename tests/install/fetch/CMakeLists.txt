@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(game CXX)
 
-set(AUTO_SERIAL_TAG v0.2.0 CACHE STRING "The AutoSerial tag to fetch")
+set(AUTO_SERIAL_TAG v0.2.1 CACHE STRING "The AutoSerial tag to fetch")
 
 include(FetchContent)
 FetchContent_Declare(AutoSerial
