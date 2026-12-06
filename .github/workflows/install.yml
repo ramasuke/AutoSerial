@@ -96,11 +96,19 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Version
         run: echo "VERSION=${VERSION}"
-      - name: Build the sample
+      - name: Prepare the sample
         working-directory: tests/install/nuget
         run: |
           cp ../src/* .
           sed -i "s/@VERSION@/${VERSION}/g" game.vcxproj packages.config
+      # bash からは msbuild が見つからないので、PowerShell から呼ぶ。
+      - name: Build the sample
+        working-directory: tests/install/nuget
+        shell: pwsh
+        run: |
           msbuild game.vcxproj -t:Restore -p:RestorePackagesConfig=true -p:Configuration=Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           msbuild game.vcxproj -p:Configuration=Release -p:Platform=x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./x64/Release/game.exe
+          exit $LASTEXITCODE
