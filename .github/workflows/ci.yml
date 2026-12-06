@@ -78,4 +78,4 @@ jobs:
       - name: Conan
         run: |
           pipx install conan
-          cmake -DCONAN=conan "-DREPO=${GITHUB_WORKSPACE}" "-DWORK=${RUNNER_TEMP}/conan" -DVERSION=0.2.3 -P tests/conan/run_conan.cmake
+          cmake -DCONAN=conan "-DREPO=${GITHUB_WORKSPACE}" "-DWORK=${RUNNER_TEMP}/conan" -DVERSION=0.3.0 -P tests/conan/run_conan.cmake

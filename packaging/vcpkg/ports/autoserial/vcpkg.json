@@ -1,6 +1,6 @@
 {
   "name": "autoserial",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "description": "C++20 serialization. Mark a type with AUTO_SERIAL_CLASS and auto_serial_gen lists its members before each build.",
   "homepage": "https://github.com/ramasuke/AutoSerial",
   "license": "MIT",
