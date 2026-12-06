@@ -24,6 +24,21 @@ bool IsHeader(const fs::path& path)
 	       extension == ".hxx";
 }
 
+// 使う側のソースではないフォルダ。ソースのフォルダの中にビルドのフォルダを
+// 置くと、そこに入れた他人のヘッダー (FetchContent・vcpkg など) まで読んで
+// しまうので、中に入らない。
+bool IsSkippedDirectory(const fs::path& directory)
+{
+	// .git・.vs・.idea など。
+	if (directory.filename().string().starts_with('.'))
+	{
+		return true;
+	}
+	// CMake のビルドのフォルダ。
+	std::error_code error;
+	return fs::exists(directory / "CMakeCache.txt", error);
+}
+
 }  // namespace
 
 std::optional<std::string> ReadFile(const fs::path& path)
@@ -66,7 +81,14 @@ std::vector<fs::path> CollectHeaders(const std::vector<fs::path>& inputs,
 			for (fs::recursive_directory_iterator it(input, error), end;
 			     !error && it != end; it.increment(error))
 			{
-				if (it->is_regular_file(error) && IsHeader(it->path()))
+				if (it->is_directory(error))
+				{
+					if (IsSkippedDirectory(it->path()))
+					{
+						it.disable_recursion_pending();
+					}
+				}
+				else if (it->is_regular_file(error) && IsHeader(it->path()))
 				{
 					files.push_back(it->path());
 				}

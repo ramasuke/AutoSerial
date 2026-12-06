@@ -34,7 +34,8 @@ add_executable(auto_serial_gen_tests
 	gen/parser_test.cc
 	gen/generator_test.cc
 	gen/lock_test.cc
-	gen/options_test.cc)
+	gen/options_test.cc
+	gen/files_test.cc)
 target_link_libraries(auto_serial_gen_tests PRIVATE auto_serial_gen_lib GTest::gtest_main)
 
 # 生成は上の add_custom_command で行う。リンクの行での生成は使わない。

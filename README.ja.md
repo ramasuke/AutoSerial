@@ -202,7 +202,7 @@ recipe はこのリポジトリの [packaging/conan](packaging/conan) にあり�
 
 ```
 git clone https://github.com/ramasuke/AutoSerial.git
-conan create AutoSerial/packaging/conan/all --version 0.2.2
+conan create AutoSerial/packaging/conan/all --version 0.2.2 -s compiler.cppstd=20
 ```
 
 そのあとは、自分のプロジェクトの requires に `autoserial/0.2.2` を足して、上と同じ `find_package(AutoSerial REQUIRED)` を使います。

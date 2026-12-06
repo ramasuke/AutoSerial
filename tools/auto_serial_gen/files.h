@@ -28,7 +28,8 @@ WriteResult WriteIfChanged(const std::filesystem::path& path,
                            Diagnostics& diagnostics);
 
 // ファイルはそのまま、フォルダは中のヘッダーを全部。どちらも生成物は除く。
-// 無いものは AS0400。
+// フォルダの中の、名前が . で始まるフォルダと CMake のビルドのフォルダ
+// (CMakeCache.txt がある) には入らない。無いものは AS0400。
 std::vector<std::filesystem::path> CollectHeaders(
     const std::vector<std::filesystem::path>& inputs, Diagnostics& diagnostics);
 

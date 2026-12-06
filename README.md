@@ -202,7 +202,7 @@ The recipe is in this repository, under [packaging/conan](packaging/conan). Unti
 
 ```
 git clone https://github.com/ramasuke/AutoSerial.git
-conan create AutoSerial/packaging/conan/all --version 0.2.2
+conan create AutoSerial/packaging/conan/all --version 0.2.2 -s compiler.cppstd=20
 ```
 
 Then add `autoserial/0.2.2` to the requirements of your project and use `find_package(AutoSerial REQUIRED)` as above.
