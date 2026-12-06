@@ -19,7 +19,7 @@ TEST(ParserTest, ReadsMembersOfEveryAcceptedForm)
 {
 	const auto parsed = ParseText(R"(
 namespace game {
-struct AUTO_SERIAL Boss {
+struct Boss { AUTO_SERIAL_CLASS(Boss)
   int32_t hp;
   float x = 1.0f;
   Vector3 p{};
@@ -49,13 +49,12 @@ struct AUTO_SERIAL Boss {
 	EXPECT_EQ(FieldNames(boss),
 	          (Names{"hp", "x", "p", "a", "b", "c", "d", "e", "f", "g", "h",
 	                 "i", "j", "k", "l", "m", "n", "o", "q"}));
-	EXPECT_TRUE(boss.IsKnownAggregate());
 }
 
 TEST(ParserTest, SkipsEverythingThatIsNotAMember)
 {
 	const auto parsed = ParseText(R"(
-struct AUTO_SERIAL S {
+struct S { AUTO_SERIAL_CLASS(S)
   S() = default;
   explicit S(int v) : v_(v), w_{v} {}
   ~S() {}
@@ -79,7 +78,6 @@ struct AUTO_SERIAL S {
   template <typename T> void g(T) {}
   Q_OBJECT
   DISALLOW_COPY_AND_ASSIGN(S);
-  AUTO_SERIAL_FRIEND(S);
  private:
   int v_ = 0;
   int w_ = 0;
@@ -92,17 +90,13 @@ struct AUTO_SERIAL S {
 	ASSERT_EQ(parsed.types.size(), 1u);
 	const RecordType& s = parsed.types[0];
 	EXPECT_EQ(FieldNames(s), (Names{"texture", "v_", "w_"}));
-	EXPECT_TRUE(s.has_constructor);
-	EXPECT_TRUE(s.has_virtual);
-	EXPECT_TRUE(s.has_friend);
-	EXPECT_TRUE(s.has_private);
 }
 
 TEST(ParserTest, ReadsTheHeadOfTheType)
 {
 	const auto parsed = ParseText(R"(
 namespace a::b { inline namespace v1 {
-class DLL_EXPORT AUTO_SERIAL Boss final : public Enemy, private Base<int, 2> {
+class DLL_EXPORT Boss final : public Enemy, private Base<int, 2> { AUTO_SERIAL_CLASS(Boss)
   int hp;
 };
 } }
@@ -112,7 +106,6 @@ class DLL_EXPORT AUTO_SERIAL Boss final : public Enemy, private Base<int, 2> {
 	EXPECT_EQ(boss.QualifiedName(), "a::b::v1::Boss");
 	EXPECT_EQ(boss.bases, (Names{"Enemy", "Base<int, 2>"}));
 	EXPECT_EQ(FieldNames(boss), Names{"hp"});
-	EXPECT_TRUE(boss.has_private);
 }
 
 TEST(ParserTest, FindsNestedTypesAndTemplates)
@@ -121,21 +114,43 @@ TEST(ParserTest, FindsNestedTypesAndTemplates)
 namespace game {
 struct Outer {
   void f() { struct Local {}; }
-  struct AUTO_SERIAL Inner { int a; };
+  struct Inner { AUTO_SERIAL_CLASS(Inner) int a; };
 };
 template <typename T, int N = 3, typename... Rest>
-struct AUTO_SERIAL Box { T value[N]; };
+struct Box { AUTO_SERIAL_CLASS(Box) T value[N]; };
 struct NotMarked { int z; };
+struct OnlyInnerMarked {
+  struct Deep { AUTO_SERIAL_CLASS(Deep) int d; };
+  void f() { AUTO_SERIAL_CLASS(Nothing) }
+  int y;
+};
 }
 )");
 	ASSERT_FALSE(parsed.diagnostics.HasErrors())
 	    << Format(parsed.diagnostics.list()[0]);
-	ASSERT_EQ(parsed.types.size(), 2u);
+	ASSERT_EQ(parsed.types.size(), 3u);
 	EXPECT_EQ(parsed.types[0].QualifiedName(), "game::Outer::Inner");
 	EXPECT_EQ(parsed.types[1].QualifiedName(), "game::Box");
+	EXPECT_EQ(parsed.types[2].QualifiedName(), "game::OnlyInnerMarked::Deep");
+	EXPECT_EQ(FieldNames(parsed.types[2]), Names{"d"});
 	EXPECT_EQ(parsed.types[1].template_parameters,
 	          "typename T, int N, typename... Rest");
 	EXPECT_EQ(parsed.types[1].template_arguments, "T, N, Rest...");
+}
+
+TEST(ParserTest, IgnoresTheOldMarkerOnTheHead)
+{
+	const auto parsed = ParseText("struct AUTO_SERIAL S { int a; };");
+	EXPECT_FALSE(parsed.diagnostics.HasErrors());
+	EXPECT_TRUE(parsed.types.empty());
+}
+
+TEST(ParserTest, ReadsPrivateMembersOfClassTemplates)
+{
+	const auto parsed = ParseText(
+	    "template <typename T> class B { AUTO_SERIAL_CLASS(B) T a; };");
+	ASSERT_FALSE(parsed.diagnostics.HasErrors());
+	EXPECT_EQ(FieldNames(parsed.types[0]), Names{"a"});
 }
 
 TEST(ParserTest, ExpandsMacrosDefinedInTheSameFile)
@@ -143,7 +158,7 @@ TEST(ParserTest, ExpandsMacrosDefinedInTheSameFile)
 	const auto parsed = ParseText(R"(
 #define FIELDS(X) X(int, hp) X(float, speed)
 #define DECLARE(type, name) type name;
-struct AUTO_SERIAL S { FIELDS(DECLARE) };
+struct S { AUTO_SERIAL_CLASS(S) FIELDS(DECLARE) };
 )");
 	ASSERT_EQ(parsed.types.size(), 1u);
 	EXPECT_EQ(FieldNames(parsed.types[0]), (Names{"hp", "speed"}));
@@ -152,7 +167,7 @@ struct AUTO_SERIAL S { FIELDS(DECLARE) };
 TEST(ParserTest, KeepsConditionalsInPlace)
 {
 	const auto parsed = ParseText(R"(
-struct AUTO_SERIAL S {
+struct S { AUTO_SERIAL_CLASS(S)
   int a;
 #if defined(EDITOR)
   int b;
@@ -166,14 +181,12 @@ struct AUTO_SERIAL S {
 	ASSERT_EQ(s.entries.size(), 6u);
 	EXPECT_EQ(s.entries[1].directive, "#if defined(EDITOR)");
 	EXPECT_EQ(s.entries[3].directive, "#else");
-	EXPECT_TRUE(s.has_conditional);
-	EXPECT_FALSE(s.IsKnownAggregate());
 }
 
 TEST(ParserTest, IgnoresMacrosGivenOnTheCommandLine)
 {
-	const auto parsed =
-	    ParseText("struct AUTO_SERIAL S { MY_BODY(S) int a; };", {"MY_BODY"});
+	const auto parsed = ParseText(
+	    "struct S { AUTO_SERIAL_CLASS(S) MY_BODY(S) int a; };", {"MY_BODY"});
 	ASSERT_FALSE(parsed.diagnostics.HasErrors());
 	EXPECT_EQ(FieldNames(parsed.types[0]), Names{"a"});
 }
@@ -193,8 +206,8 @@ class ParserRejectTest : public ::testing::TestWithParam<RejectCase>
 TEST_P(ParserRejectTest, ReportsCodeAndPosition)
 {
 	const RejectCase& c = GetParam();
-	const auto parsed =
-	    ParseText(std::string("struct AUTO_SERIAL S {\n") + c.body + "\n};");
+	const auto parsed = ParseText(
+	    std::string("struct S { AUTO_SERIAL_CLASS(S)\n") + c.body + "\n};");
 	ASSERT_TRUE(parsed.diagnostics.HasErrors()) << c.body;
 	const Diagnostic& first = parsed.diagnostics.list()[0];
 	EXPECT_EQ(first.code, c.code) << c.body;
@@ -223,7 +236,7 @@ INSTANTIATE_TEST_SUITE_P(
 TEST(ParserTest, RejectsConditionMacrosRedefinedAfterTheType)
 {
 	const auto parsed = ParseText(R"(
-struct AUTO_SERIAL S {
+struct S { AUTO_SERIAL_CLASS(S)
 #ifdef EDITOR
   int a;
 #endif
@@ -236,35 +249,27 @@ struct AUTO_SERIAL S {
 TEST(ParserTest, RejectsTypesThatCannotBeNamed)
 {
 	EXPECT_EQ(
-	    ErrorCodes(ParseText("namespace { struct AUTO_SERIAL S { int a; }; "
-	                         "}")
-	                   .diagnostics),
+	    ErrorCodes(
+	        ParseText("namespace { struct S { AUTO_SERIAL_CLASS(S) int a; }; "
+	                  "}")
+	            .diagnostics),
 	    Codes{"AS0010"});
 	EXPECT_EQ(ErrorCodes(ParseText("template <typename T> struct O { struct "
-	                               "AUTO_SERIAL S { int a; }; };")
+	                               "S { AUTO_SERIAL_CLASS(S) int a; }; };")
 	                         .diagnostics),
 	          Codes{"AS0015"});
-	EXPECT_EQ(ErrorCodes(
-	              ParseText("template <> struct AUTO_SERIAL B<int> { int a; };")
-	                  .diagnostics),
-	          Codes{"AS0014"});
-	EXPECT_EQ(ErrorCodes(ParseText("template <typename T> class AUTO_SERIAL B "
-	                               "{ T a; };")
-	                         .diagnostics),
-	          Codes{"AS0013"});
-}
-
-TEST(ParserTest, RejectsTheOldEvolvingMarker)
-{
-	EXPECT_EQ(ErrorCodes(ParseText("struct AUTO_SERIAL_EVOLVING S { int a; };")
-	                         .diagnostics),
-	          Codes{"AS0016"});
+	EXPECT_EQ(
+	    ErrorCodes(
+	        ParseText(
+	            "template <> struct B<int> { AUTO_SERIAL_CLASS(B) int a; };")
+	            .diagnostics),
+	    Codes{"AS0014"});
 }
 
 TEST(ParserTest, AcceptsSkippedMembersThatCannotBeRead)
 {
 	const auto parsed = ParseText(R"(
-struct AUTO_SERIAL S {
+struct S { AUTO_SERIAL_CLASS(S)
   AUTO_SERIAL_SKIP int& r;
   AUTO_SERIAL_SKIP const int c = 1;
   AUTO_SERIAL_SKIP int (*callback)(int);
@@ -274,7 +279,6 @@ struct AUTO_SERIAL S {
 	ASSERT_FALSE(parsed.diagnostics.HasErrors())
 	    << Format(parsed.diagnostics.list()[0]);
 	EXPECT_EQ(FieldNames(parsed.types[0]), Names{"a"});
-	EXPECT_FALSE(parsed.types[0].IsKnownAggregate());
 }
 
 }  // namespace

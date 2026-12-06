@@ -44,7 +44,7 @@ std::vector<ParsedHeader> ParseHeaders(
 		}
 		// 印の無いヘッダーは字句解析まで行かずに済ませる。
 		std::vector<RecordType> types;
-		if (source->find("AUTO_SERIAL") != std::string::npos)
+		if (source->find("AUTO_SERIAL_CLASS") != std::string::npos)
 		{
 			types = ParseSource(*source, file.string(), ignored_macros,
 			                    diagnostics);

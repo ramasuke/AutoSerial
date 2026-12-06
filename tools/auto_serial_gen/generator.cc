@@ -24,11 +24,6 @@ std::string Mangle(const std::string& qualified)
 	return text;
 }
 
-std::string TagName(const RecordType& type, const Field& field)
-{
-	return Mangle(type.QualifiedName()) + "_" + field.name;
-}
-
 // 生成コードで型を指す名前。template なら引数を付ける。
 std::string TypeName(const RecordType& type)
 {
@@ -38,14 +33,6 @@ std::string TypeName(const RecordType& type)
 		name += '<' + type.template_arguments + '>';
 	}
 	return name;
-}
-
-// 生成コードから self.name と直接は読めないフィールドか。private で、型が
-// friend も宣言していなければ、Fill の明示的インスタンス化で取ったメンバー
-// ポインタを、Key 経由で引いて読む。
-bool ReadsThroughKey(const RecordType& type, const Field& field)
-{
-	return field.is_private && !type.has_friend;
 }
 
 // 基底クラスは、型の定義があった namespace で名前を引く。
@@ -62,61 +49,6 @@ std::string BaseAlias(const RecordType& type, std::size_t index)
 	                  ? type.name
 	                  : type.class_path + "::" + type.name) +
 	       "_base" + std::to_string(index);
-}
-
-void WriteTags(std::string& out, const std::vector<RecordType>& types)
-{
-	// Key 経由で読むフィールドが、どの型にも 1 つもなければ、タグの
-	// namespace ごと出さない。
-	bool any = false;
-	for (const RecordType& type : types)
-	{
-		for (const Entry& entry : type.entries)
-		{
-			any = any ||
-			      (entry.kind == Entry::Kind::kField &&
-			      	!entry.field.skipped &&
-			       ReadsThroughKey(type, entry.field));
-		}
-	}
-	if (!any)
-	{
-		return;
-	}
-	out += "namespace auto_serial::internal\n{\n";
-	for (const RecordType& type : types)
-	{
-		// この型に Key 経由で読むフィールドがなければ、タグを出さない。
-		// あれば、#if などのディレクティブもそのまま写して対応を崩さない。
-		bool needed = false;
-		for (const Entry& entry : type.entries)
-		{
-			needed = needed || (entry.kind == Entry::Kind::kField &&
-			                    !entry.field.skipped &&
-			                    ReadsThroughKey(type, entry.field));
-		}
-		if (!needed)
-		{
-			continue;
-		}
-		for (const Entry& entry : type.entries)
-		{
-			if (entry.kind == Entry::Kind::kDirective)
-			{
-				out += entry.directive + '\n';
-				continue;
-			}
-			if (entry.field.skipped || !ReadsThroughKey(type, entry.field))
-			{
-				continue;
-			}
-			const std::string tag = TagName(type, entry.field);
-			out += "struct " + tag + "\n{\n};\n";
-			out += "template struct Fill<" + tag + ", &" +
-			       type.QualifiedName() + "::" + entry.field.name + ">;\n";
-		}
-	}
-	out += "}  // namespace auto_serial::internal\n\n";
 }
 
 void WriteBaseAliases(std::string& out, const RecordType& type)
@@ -145,19 +77,6 @@ void WriteFields(std::string& out, const RecordType& type, const Lock& lock)
 	out += "\ttemplate <typename Visitor, typename Self>\n";
 	out +=
 	    "\tstatic constexpr void Visit(Visitor&& visitor, Self&& self)\n\t{\n";
-	// Key 経由で読むフィールドがあるときだけ、Get と Key を引くための
-	// using namespace を書く。
-	bool uses_key = false;
-	for (const Entry& entry : type.entries)
-	{
-		uses_key = uses_key ||
-		           (entry.kind == Entry::Kind::kField && !entry.field.skipped &&
-		            ReadsThroughKey(type, entry.field));
-	}
-	if (uses_key)
-	{
-		out += "\t\tusing namespace auto_serial::internal;\n";
-	}
 	for (std::size_t k = 0; k < type.bases.size(); ++k)
 	{
 		std::string alias = BaseNamespace(type) + "::" + BaseAlias(type, k);
@@ -183,35 +102,10 @@ void WriteFields(std::string& out, const RecordType& type, const Lock& lock)
 		    std::to_string(
 		        lock.IdOf(type.QualifiedName(), field.name).value_or(0)) +
 		    ", ";
-		const std::string reference =
-		    ReadsThroughKey(type, field)
-		        ? "self.*Get(Key<" + TagName(type, field) + ">{})"
-		        : "self." + field.name;
-		out += "\t\tvisitor.Field(" + id + '"' + field.name + "\", " +
-		       reference + ");\n";
+		out += "\t\tvisitor.Field(" + id + '"' + field.name + "\", self." +
+		       field.name + ");\n";
 	}
 	out += "\t\tvisitor.Done();\n\t}\n};\n";
-}
-
-// 拾ったメンバーの数と、集成体の初期化子の数を比べる。読み落としが
-// あればコンパイルエラーになる。
-void WriteCountCheck(std::string& out, const RecordType& type)
-{
-	if (!type.IsKnownAggregate())
-	{
-		return;
-	}
-	const std::string name = type.QualifiedName();
-	out += "static_assert(auto_serial::internal::CountInitializers<" + name +
-	       ">() ==\n              0";
-	for (const Entry& entry : type.entries)
-	{
-		out +=
-		    "\n                  + auto_serial::internal::kInitializerSlots<"
-		    "decltype(" +
-		    name + "::" + entry.field.name + ")>";
-	}
-	out += ");\n";
 }
 
 }  // namespace
@@ -241,12 +135,10 @@ std::string GenerateHeader(const std::string& source_name,
 	                  "#include \"auto_serial/auto_serial.h\"\n"
 	                  "#include \"" +
 	                  include_path + "\"\n\n";
-	WriteTags(out, types);
 	for (std::size_t k = 0; k < types.size(); ++k)
 	{
 		WriteBaseAliases(out, types[k]);
 		WriteFields(out, types[k], lock);
-		WriteCountCheck(out, types[k]);
 		if (k + 1 < types.size())
 		{
 			out += '\n';

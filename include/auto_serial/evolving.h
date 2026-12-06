@@ -475,7 +475,7 @@ void EvolvingReader::Payload(U& value)
 			value.reset();
 			return;
 		}
-		Value(value.emplace());
+		Value(value.emplace(Make<typename U::value_type>()));
 	}
 	else if constexpr (Variant<U>)
 	{
@@ -491,7 +491,9 @@ void EvolvingReader::Payload(U& value)
 		[&]<std::size_t... I>(std::index_sequence<I...>)
 		{
 			static_cast<void>(
-			    ((index == I ? (Value(value.template emplace<I>()), true)
+			    ((index == I ? (Value(value.template emplace<I>(
+			                        Make<std::variant_alternative_t<I, U>>())),
+			                    true)
 			                 : false) ||
 			     ...));
 		}(std::make_index_sequence<std::variant_size_v<U>>());
@@ -523,7 +525,7 @@ void EvolvingReader::Payload(U& value)
 		value.clear();
 		for (std::size_t index = 0; !in_.AtEnd(); ++index)
 		{
-			ContainerElement<U> element{};
+			auto element = Make<ContainerElement<U>>();
 			Value(element);
 			if (failed())
 			{

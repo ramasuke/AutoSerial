@@ -75,8 +75,7 @@ public:
 		{
 			hash_.Mix("variant");
 			hash_.Mix(std::variant_size_v<U>);
-			[&]<std::size_t... I>(std::index_sequence<I...>)
-			{
+			[&]<std::size_t... I>(std::index_sequence<I...>) {
 				(Type<std::variant_alternative_t<I, U>>(), ...);
 			}(std::make_index_sequence<std::variant_size_v<U>>());
 		}
@@ -90,8 +89,7 @@ public:
 		{
 			hash_.Mix("tuple");
 			hash_.Mix(std::tuple_size_v<U>);
-			[&]<std::size_t... I>(std::index_sequence<I...>)
-			{
+			[&]<std::size_t... I>(std::index_sequence<I...>) {
 				(Type<std::tuple_element_t<I, U>>(), ...);
 			}(std::make_index_sequence<std::tuple_size_v<U>>());
 		}
@@ -128,9 +126,6 @@ private:
 	template <typename T>
 	void RecordType()
 	{
-		static_assert(std::is_default_constructible_v<T>,
-		              "auto_serial: the fixed format needs a default "
-		              "constructor to compute the type shape.");
 		// 自分を含む型 (木の節など) で止まらないよう、辿っている途中の型は
 		// 何段上かだけを混ぜる。
 		const void* identity = &kTypeIdentity<T>;
@@ -145,7 +140,7 @@ private:
 		}
 		stack_.push_back(identity);
 		hash_.Mix("record");
-		const T instance{};
+		const T instance = Make<T>();
 		Fields<T>::Visit(*this, instance);
 		hash_.Mix("end");
 		stack_.pop_back();
@@ -354,7 +349,7 @@ public:
 				value.reset();
 				return;
 			}
-			Value(value.emplace());
+			Value(value.emplace(Make<typename U::value_type>()));
 		}
 		else if constexpr (Variant<U>)
 		{
@@ -370,8 +365,11 @@ public:
 			[&]<std::size_t... I>(std::index_sequence<I...>)
 			{
 				static_cast<void>(
-				    ((index == I ? (Value(value.template emplace<I>()), true)
-				                 : false) ||
+				    ((index == I
+				          ? (Value(value.template emplace<I>(
+				                 Make<std::variant_alternative_t<I, U>>())),
+				             true)
+				          : false) ||
 				     ...));
 			}(std::make_index_sequence<std::variant_size_v<U>>());
 		}
@@ -403,7 +401,7 @@ public:
 			value.clear();
 			for (std::size_t i = 0; i < size; ++i)
 			{
-				ContainerElement<U> element{};
+				auto element = Make<ContainerElement<U>>();
 				Value(element);
 				if (failed())
 				{

@@ -42,7 +42,7 @@ public:
 	{
 		static_assert(Record<B>,
 		              "auto_serial: a base class must also be marked with "
-		              "AUTO_SERIAL.");
+		              "AUTO_SERIAL_CLASS.");
 		Fields<B>::Visit(*this, static_cast<const B&>(self));
 	}
 
@@ -656,7 +656,7 @@ public:
 	{
 		static_assert(Record<B>,
 		              "auto_serial: a base class must also be marked with "
-		              "AUTO_SERIAL.");
+		              "AUTO_SERIAL_CLASS.");
 		Fields<B>::Visit(*this, static_cast<B&>(self));
 	}
 
@@ -750,7 +750,7 @@ public:
 				value.reset();
 				return;
 			}
-			Value(json, value.emplace());
+			Value(json, value.emplace(Make<typename U::value_type>()));
 		}
 		else if constexpr (Variant<U>)
 		{
@@ -776,7 +776,10 @@ public:
 			{
 				static_cast<void>(
 				    ((index == I
-				          ? (Value(*value_json, value.template emplace<I>()),
+				          ? (Value(
+				                 *value_json,
+				                 value.template emplace<I>(
+				                     Make<std::variant_alternative_t<I, U>>())),
 				             true)
 				          : false) ||
 				     ...));
@@ -831,7 +834,7 @@ public:
 			value.clear();
 			for (std::size_t index = 0; index < json.items.size(); ++index)
 			{
-				ContainerElement<U> element{};
+				auto element = Make<ContainerElement<U>>();
 				Value(json.items[index], element);
 				if (failed())
 				{

@@ -14,23 +14,30 @@ C++20 serialization without hand-written member lists.
 | CMake | Add the five lines in [CMake (FetchContent)](#cmake-fetchcontent) |
 | vcpkg, Conan | See [Install](#install) |
 
-### 2. Put `AUTO_SERIAL` on your type
+### 2. Put `AUTO_SERIAL_CLASS` in your type
 
 ```cpp
 // boss.h
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "auto_serial/marker.h"
 
-struct AUTO_SERIAL Boss
+struct Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+	Boss(int hp, std::string name) : hp(hp), name(std::move(name)) {}
+
 	int hp = 0;
 	std::string name;
 };
 
-struct AUTO_SERIAL Stage
+struct Stage
 {
+	AUTO_SERIAL_CLASS(Stage)
+	Stage() = default;
+
 	std::vector<Boss> bosses;
 	float time = 0.0f;
 };
@@ -110,8 +117,10 @@ if (!loaded)
 Leave a member out:
 
 ```cpp
-struct AUTO_SERIAL Boss
+struct Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+
 	int hp = 0;
 	AUTO_SERIAL_SKIP int cached_damage = 0;  // not written
 };
@@ -120,10 +129,12 @@ struct AUTO_SERIAL Boss
 Use a class with private members. Nothing extra to write:
 
 ```cpp
-class AUTO_SERIAL Boss
+class Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+
 public:
-	Boss() = default;
+	Boss(int hp, std::string name);
 
 private:
 	int hp_ = 0;
@@ -211,22 +222,30 @@ Then add `autoserial/0.2.3` to the requirements of your project and use `find_pa
 
 | Marker | Where | Meaning |
 |---|---|---|
-| `AUTO_SERIAL` | On a `struct` or `class`, after the keyword | Serialize this type |
+| `AUTO_SERIAL_CLASS(Type)` | Inside a `struct` or `class` | Serialize this type |
 | `AUTO_SERIAL_SKIP` | Before a member | Do not serialize this member |
-| `AUTO_SERIAL_FRIEND(Type)` | Inside the type | Gives access to private members. Only class templates with private members need it |
 
 ```cpp
 template <typename T>
-class AUTO_SERIAL Slot
+class Slot
 {
-	AUTO_SERIAL_FRIEND(Slot<T>);
+	AUTO_SERIAL_CLASS(Slot)
 
 	T value_{};
 	AUTO_SERIAL_SKIP void* cache_ = nullptr;
 };
 ```
 
-The markers are in `auto_serial/marker.h`, and they expand to nothing for the compiler.
+The markers are in `auto_serial/marker.h`.
+
+`AUTO_SERIAL_CLASS(Type)` adds two friend declarations and a constructor that only the library can call. The library reads private members through the friends and makes the value to read into with that constructor, so `Read` does not need a default constructor.
+
+Because the macro declares a constructor, the type is no longer an aggregate and has no implicit default constructor:
+
+- Write the constructors you use yourself, for example `Boss() = default;`.
+- A marked type that is a member or a base class of another marked type needs a default constructor. Elements of `std::vector`, `std::optional`, `std::variant`, `std::map` and the like do not.
+
+`AUTO_SERIAL_SKIP` expands to nothing for the compiler.
 
 Files:
 
@@ -240,10 +259,10 @@ Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
 | Function | Returns |
 |---|---|
 | `Write<Format>(value)` | `Expected<std::vector<std::byte>>` |
-| `Read<T, Format>(bytes)` | `Expected<T>`. `T` needs a default constructor |
+| `Read<T, Format>(bytes)` | `Expected<T>` |
 | `ReadInto<Format>(bytes, value)` | `Expected<void>`. Reads into an existing value |
 | `ToJson(value)` | `Expected<std::string>` |
-| `FromJson<T>(text)` | `Expected<T>`. `T` needs a default constructor |
+| `FromJson<T>(text)` | `Expected<T>` |
 | `FromJsonInto(text, value)` | `Expected<void>`. Members that are not in the JSON keep their values |
 
 | Format | What it writes | Use it when |
@@ -252,7 +271,7 @@ Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
 | `Fixed` | A hash of the type's shape, then the values | Both sides are the same build: networking, caches |
 | JSON | Member names and values | People read or edit the data |
 
-Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL`.
+Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL_CLASS`.
 
 ## What the tool cannot read
 
@@ -263,7 +282,6 @@ Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::
 | A marked type in an anonymous namespace | AS0010 | Move it to a named namespace |
 | A marked explicit or partial specialization | AS0014 | Mark the primary template |
 | A marked type nested in a class template | AS0015 | Move it out of the template |
-| A class template with private members | AS0013 | Add `AUTO_SERIAL_FRIEND(T<args>)` |
 | A macro in the type that is defined in another file | AS0201 | Name it in `--ignore-macro` if it declares no members |
 | `#if` that splits one declaration in two | AS0104 | Put the whole declaration inside the `#if` |
 | A macro used in `#if` inside the type and redefined later | AS0105 | Do not redefine it |
@@ -283,10 +301,8 @@ The format is the same as the compiler's, so the IDE can jump to the line: `boss
 | AS0001 | unterminated literal / unterminated raw string literal |
 | AS0002 | unterminated comment |
 | AS0010 | '*type*' is in an anonymous namespace; it cannot be named from the generated header |
-| AS0013 | private member '*member*' of a class template needs AUTO_SERIAL_FRIEND(*type*) in the type |
 | AS0014 | explicit or partial specializations cannot be marked |
 | AS0015 | '*type*' is nested in a class template, which is not supported |
-| AS0016 | AUTO_SERIAL_EVOLVING was merged into AUTO_SERIAL; write AUTO_SERIAL instead |
 | AS0101 | malformed #*directive* |
 | AS0102 | unterminated argument list for macro '*macro*' |
 | AS0103 | macro '*macro*' expects *N* arguments, got *M* |

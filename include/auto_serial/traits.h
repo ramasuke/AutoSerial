@@ -145,10 +145,64 @@ inline constexpr bool kSerializable =
 template <typename T>
 constexpr void RequireSerializable()
 {
-	static_assert(kSerializable<T>,
-	              "auto_serial: this type cannot be serialized. Mark the class "
-	              "with AUTO_SERIAL and include its .auto_serial.h, or use a "
-	              "supported standard type.");
+	static_assert(
+	    kSerializable<T>,
+	    "auto_serial: this type cannot be serialized. Mark the class "
+	    "with AUTO_SERIAL_CLASS and include its .auto_serial.h, or use a "
+	    "supported standard type.");
+}
+
+// 読み込む先の値を作る。印を付けた型は Access のコンストラクタで、pair・
+// tuple・std::array は要素ごとに、ほかは値初期化で作る。
+template <typename T>
+constexpr T Make();
+
+template <typename T>
+struct Maker
+{
+	static constexpr T Make() { return T{}; }
+};
+
+template <Record T>
+struct Maker<T>
+{
+	static constexpr T Make() { return Constructor::Make<T>(); }
+};
+
+template <typename A, typename B>
+struct Maker<std::pair<A, B>>
+{
+	static constexpr std::pair<A, B> Make()
+	{
+		return std::pair<A, B>(internal::Make<A>(), internal::Make<B>());
+	}
+};
+
+template <typename... Ts>
+struct Maker<std::tuple<Ts...>>
+{
+	static constexpr std::tuple<Ts...> Make()
+	{
+		return std::tuple<Ts...>(internal::Make<Ts>()...);
+	}
+};
+
+template <typename T, std::size_t N>
+struct Maker<std::array<T, N>>
+{
+	static constexpr std::array<T, N> Make()
+	{
+		return []<std::size_t... I>(std::index_sequence<I...>) {
+			return std::array<T, N>{
+			    (static_cast<void>(I), internal::Make<T>())...};
+		}(std::make_index_sequence<N>());
+	}
+};
+
+template <typename T>
+constexpr T Make()
+{
+	return Maker<T>::Make();
 }
 
 }  // namespace auto_serial::internal

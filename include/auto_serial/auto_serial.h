@@ -15,8 +15,6 @@
 #include "auto_serial/expected.h"
 #include "auto_serial/fields.h"
 #include "auto_serial/fixed.h"
-#include "auto_serial/internal/initializer_count.h"
-#include "auto_serial/internal/private_access.h"
 #include "auto_serial/json.h"
 #include "auto_serial/marker.h"
 #include "auto_serial/traits.h"
@@ -101,10 +99,7 @@ Expected<void> ReadInto(std::span<const std::byte> bytes, T& value)
 template <typename T, typename Format = Evolving>
 Expected<T> Read(std::span<const std::byte> bytes)
 {
-	static_assert(std::is_default_constructible_v<T>,
-	              "auto_serial: Read<T> needs a default constructor. Use "
-	              "ReadInto for other types.");
-	T value{};
+	T value = internal::Make<T>();
 	auto result = ReadInto<Format>(bytes, value);
 	if (!result.has_value())
 	{
@@ -147,10 +142,7 @@ Expected<void> FromJsonInto(std::string_view text, T& value)
 template <typename T>
 Expected<T> FromJson(std::string_view text)
 {
-	static_assert(std::is_default_constructible_v<T>,
-	              "auto_serial: FromJson<T> needs a default constructor. Use "
-	              "FromJsonInto for other types.");
-	T value{};
+	T value = internal::Make<T>();
 	auto result = FromJsonInto(text, value);
 	if (!result.has_value())
 	{

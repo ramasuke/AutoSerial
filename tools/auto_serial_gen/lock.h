@@ -13,7 +13,7 @@
 namespace auto_serial_gen
 {
 
-// AUTO_SERIAL の型のメンバーの番号 (auto_serial.lock)。
+// 印を付けた型のメンバーの番号 (auto_serial.lock)。
 // 1 行に「型 メンバー 番号」、消したメンバーは最後に retired を付ける。
 // 番号は二度と使わない。
 class Lock

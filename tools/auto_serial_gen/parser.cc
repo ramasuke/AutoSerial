@@ -206,10 +206,8 @@ std::string Qualify(const std::string& outer, const std::string& name)
 struct Head
 {
 	std::string name;
-	bool marked = false;
 	bool specialization = false;
 	std::vector<std::string> bases;
-	bool has_virtual_base = false;
 };
 
 class Parser
@@ -474,19 +472,6 @@ private:
 		for (std::size_t k = 0; k < stripped.size(); ++k)
 		{
 			const Token& t = *stripped[k];
-			if (t.IsIdentifier("AUTO_SERIAL"))
-			{
-				head.marked = true;
-				continue;
-			}
-			if (t.IsIdentifier("AUTO_SERIAL_EVOLVING"))
-			{
-				Error(t, "AS0016",
-				      "AUTO_SERIAL_EVOLVING was merged into AUTO_SERIAL; "
-				      "write AUTO_SERIAL instead");
-				head.marked = true;
-				continue;
-			}
 			if (t.IsIdentifier() && k + 1 < stripped.size() &&
 			    stripped[k + 1]->Is("(") && IsUpperCaseName(t.text))
 			{
@@ -548,8 +533,6 @@ private:
 			                     tokens[first]->IsIdentifier("private") ||
 			                     tokens[first]->IsIdentifier("virtual")))
 			{
-				head.has_virtual_base = head.has_virtual_base ||
-				                        tokens[first]->IsIdentifier("virtual");
 				++first;
 			}
 			if (first < k)
@@ -611,7 +594,7 @@ private:
 			return true;
 		}
 		i_ = j + 1;
-		if (head.marked)
+		if (BodyHasMarker(j))
 		{
 			if (scope.anonymous)
 			{
@@ -643,8 +626,7 @@ private:
 			{
 				SetTemplate(record, *template_parameters);
 			}
-			record.has_virtual = head.has_virtual_base;
-			ParseMarkedBody(record, at.IsIdentifier("class"));
+			ParseMarkedBody(record);
 			types_.push_back(std::move(record));
 		}
 		else
@@ -716,9 +698,35 @@ private:
 		}
 	}
 
-	void ParseMarkedBody(RecordType& record, bool is_class)
+	// 型の本体の直下に AUTO_SERIAL_CLASS があるか。open は本体の { を指す。
+	// 入れ子の型や関数の中のものは数えない。
+	[[nodiscard]] bool BodyHasMarker(std::size_t open) const
 	{
-		bool is_private = is_class;
+		int depth = 0;
+		for (std::size_t k = open; k < tokens_.size(); ++k)
+		{
+			const Token& t = tokens_[k];
+			if (t.Is("{"))
+			{
+				++depth;
+			}
+			else if (t.Is("}"))
+			{
+				if (--depth == 0)
+				{
+					return false;
+				}
+			}
+			else if (depth == 1 && t.IsIdentifier("AUTO_SERIAL_CLASS"))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void ParseMarkedBody(RecordType& record)
+	{
 		int condition_depth = 0;
 		Scope nested;
 		nested.namespace_name = record.namespace_name;
@@ -736,7 +744,6 @@ private:
 					entry.kind = Entry::Kind::kDirective;
 					entry.directive = "#" + t.text;
 					record.entries.push_back(std::move(entry));
-					record.has_conditional = true;
 					if (name == "if" || name == "ifdef" || name == "ifndef")
 					{
 						++condition_depth;
@@ -770,15 +777,12 @@ private:
 			     t.IsIdentifier("protected")) &&
 			    Is(i_ + 1, ":"))
 			{
-				is_private = !t.IsIdentifier("public");
 				i_ += 2;
 				continue;
 			}
-			if (t.IsIdentifier("AUTO_SERIAL_FRIEND") ||
+			if (t.IsIdentifier("AUTO_SERIAL_CLASS") ||
 			    (t.IsIdentifier() && ignored_macros_.contains(t.text)))
 			{
-				record.has_friend =
-				    record.has_friend || t.IsIdentifier("AUTO_SERIAL_FRIEND");
 				++i_;
 				if (Is(i_, "("))
 				{
@@ -793,7 +797,7 @@ private:
 			if (t.IsIdentifier("struct") || t.IsIdentifier("class") ||
 			    t.IsIdentifier("union") || t.IsIdentifier("enum"))
 			{
-				if (ParseNestedType(record, nested))
+				if (ParseNestedType(nested))
 				{
 					continue;
 				}
@@ -810,25 +814,7 @@ private:
 				continue;
 			}
 			const auto [begin, end] = CollectStatement(record);
-			Classify(record, begin, end, is_private);
-		}
-		if (record.is_template() && !record.has_friend)
-		{
-			for (const Entry& entry : record.entries)
-			{
-				if (entry.kind == Entry::Kind::kField &&
-				    entry.field.is_private && !entry.field.skipped)
-				{
-					diagnostics_.Error(
-					    file_, entry.field.line, entry.field.column, "AS0013",
-					    "private member '" + entry.field.name +
-					        "' of a class template needs "
-					        "AUTO_SERIAL_FRIEND(" +
-					        record.name + "<" + record.template_arguments +
-					        ">) in the type");
-					break;
-				}
-			}
+			Classify(record, begin, end);
 		}
 		if (condition_depth != 0)
 		{
@@ -839,7 +825,7 @@ private:
 
 	// 型の中の struct・class・union・enum の定義を読む。
 	// 定義でなければ (struct Foo* p; など) false を返し、文として読ませる。
-	bool ParseNestedType(RecordType& record, const Scope& nested)
+	bool ParseNestedType(const Scope& nested)
 	{
 		const Token& keyword = tokens_[i_];
 		std::size_t k = i_ + 1;
@@ -859,7 +845,6 @@ private:
 			{
 				Error(keyword, "AS0208",
 				      "declare members of an enum defined in place separately");
-				record.has_unknown = true;
 			}
 			i_ = SkipStatement(i_);
 			return true;
@@ -868,7 +853,6 @@ private:
 		{
 			Error(keyword, "AS0207",
 			      "anonymous struct and union members are not supported");
-			record.has_unknown = true;
 			i_ = SkipStatement(SkipGroup(k));
 			return true;
 		}
@@ -876,7 +860,6 @@ private:
 		{
 			Error(keyword, "AS0208",
 			      "declare members of a type defined in place separately");
-			record.has_unknown = true;
 		}
 		return true;
 	}
@@ -922,7 +905,6 @@ private:
 				      "unknown macro '" + tokens_[begin].text +
 				          "' (use --ignore-macro " + tokens_[begin].text +
 				          " if it declares no members)");
-				record.has_unknown = true;
 				i_ = k;
 				return {k, k};
 			}
@@ -960,7 +942,8 @@ private:
 			return false;
 		}
 		if (tokens[0]->IsIdentifier("template") || tokens[0]->Is("~") ||
-		    std::any_of(tokens.begin(), tokens.end(), [](const Token* t)
+		    std::any_of(tokens.begin(), tokens.end(),
+		                [](const Token* t)
 		                { return t->IsIdentifier("operator"); }))
 		{
 			return true;
@@ -982,10 +965,7 @@ private:
 		                   [](const Token* t) { return t->Is("->"); });
 	}
 
-	void Classify(RecordType& record,
-	              std::size_t begin,
-	              std::size_t end,
-	              bool is_private)
+	void Classify(RecordType& record, std::size_t begin, std::size_t end)
 	{
 		bool skipped = false;
 		std::vector<const Token*> tokens =
@@ -1000,17 +980,14 @@ private:
 		    "constinit",     "inline",       "explicit",  "virtual",
 		    "operator",      "thread_local", "extern",    "~",
 		    "concept"};
-		bool has_virtual = false;
 		bool not_member = false;
 		for (const Token* t : tokens)
 		{
-			has_virtual = has_virtual || t->IsIdentifier("virtual");
 			not_member =
 			    not_member || t->IsIdentifier("static") ||
 			    t->IsIdentifier("operator") || t->IsIdentifier("typedef") ||
 			    t->IsIdentifier("friend") || t->IsIdentifier("thread_local");
 		}
-		record.has_virtual = record.has_virtual || has_virtual;
 		if (tokens[0]->IsIdentifier("mutable"))
 		{
 			tokens.erase(tokens.begin());
@@ -1020,13 +997,6 @@ private:
 		const bool first_not_member = kNotMembers.contains(tokens[0]->text);
 		if (first_not_member || not_member)
 		{
-			if (parameters != kNone && parameters > 0 &&
-			    tokens[parameters - 1]->text == record.name)
-			{
-				record.has_constructor = true;
-			}
-			record.has_constructor =
-			    record.has_constructor || tokens[0]->IsIdentifier("explicit");
 			return;
 		}
 		if (parameters != kNone)
@@ -1034,7 +1004,7 @@ private:
 			ClassifyFunction(record, tokens, start, parameters, skipped);
 			return;
 		}
-		ClassifyFields(record, tokens, start, is_private, skipped);
+		ClassifyFields(record, tokens, start, skipped);
 	}
 
 	void ClassifyFunction(RecordType& record,
@@ -1047,7 +1017,6 @@ private:
 		if (parameters == start)
 		{
 			Error(at, "AS0200", "cannot read this declaration");
-			record.has_unknown = true;
 			return;
 		}
 		const Token& name = *tokens[parameters - 1];
@@ -1063,7 +1032,6 @@ private:
 		     tokens[inside]->Is("&&") || tokens[inside]->Is("^"));
 		if (pointer_declarator)
 		{
-			record.has_unknown = true;
 			if (!skipped)
 			{
 				Error(at, "AS0204",
@@ -1074,7 +1042,6 @@ private:
 		}
 		if (name.text == record.name)
 		{
-			record.has_constructor = true;
 			return;
 		}
 		if (parameters - 1 == start && name.IsIdentifier())
@@ -1082,14 +1049,12 @@ private:
 			Error(at, "AS0201",
 			      "unknown macro '" + name.text + "' (use --ignore-macro " +
 			          name.text + " if it declares no members)");
-			record.has_unknown = true;
 		}
 	}
 
 	void ClassifyFields(RecordType& record,
 	                    const std::vector<const Token*>& tokens,
 	                    std::size_t start,
-	                    bool is_private,
 	                    bool skipped)
 	{
 		// , で宣言子に分ける。初期化子の中の < > は型を知らないと
@@ -1132,7 +1097,6 @@ private:
 						      "cannot tell '<' and '>' in an initializer from "
 						      "template arguments; declare the members "
 						      "separately");
-						record.has_unknown = true;
 						return;
 					}
 					parts.emplace_back();
@@ -1186,14 +1150,12 @@ private:
 				}
 				Error(part.empty() ? *tokens[start] : *part[0], "AS0200",
 				      "cannot read this declaration");
-				record.has_unknown = true;
 				continue;
 			}
 			const Token& at = *part[name];
 			if (name > 0 && part[name - 1]->Is("::"))
 			{
 				Error(at, "AS0200", "cannot read this declaration");
-				record.has_unknown = true;
 				continue;
 			}
 			bool reference = false;
@@ -1261,11 +1223,9 @@ private:
 			}
 			Entry entry;
 			entry.field.name = at.text;
-			entry.field.is_private = is_private;
 			entry.field.skipped = skipped;
 			entry.field.line = at.line;
 			entry.field.column = at.column;
-			record.has_private = record.has_private || is_private;
 			record.entries.push_back(std::move(entry));
 		}
 	}
@@ -1285,12 +1245,6 @@ private:
 std::string RecordType::QualifiedName() const
 {
 	return Qualify(Qualify(namespace_name, class_path), name);
-}
-
-bool RecordType::IsKnownAggregate() const
-{
-	return !has_private && !has_constructor && !has_virtual && !has_unknown &&
-	       !has_conditional && bases.empty() && !is_template();
 }
 
 std::vector<RecordType> Parse(const std::vector<Token>& tokens,

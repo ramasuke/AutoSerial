@@ -28,8 +28,10 @@ cmake --build --preset package
 // boss.h
 #include "auto_serial/marker.h"
 
-struct AUTO_SERIAL Boss
+struct Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+
 	int hp = 0;
 	std::string name;
 };

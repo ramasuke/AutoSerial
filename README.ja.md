@@ -14,23 +14,30 @@
 | CMake | [CMake (FetchContent)](#cmake-fetchcontent) の 5 行を足す |
 | vcpkg・Conan | [導入](#導入) を見る |
 
-### 2. 型に `AUTO_SERIAL` を付ける
+### 2. 型の中に `AUTO_SERIAL_CLASS` を書く
 
 ```cpp
 // boss.h
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "auto_serial/marker.h"
 
-struct AUTO_SERIAL Boss
+struct Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+	Boss(int hp, std::string name) : hp(hp), name(std::move(name)) {}
+
 	int hp = 0;
 	std::string name;
 };
 
-struct AUTO_SERIAL Stage
+struct Stage
 {
+	AUTO_SERIAL_CLASS(Stage)
+	Stage() = default;
+
 	std::vector<Boss> bosses;
 	float time = 0.0f;
 };
@@ -110,8 +117,10 @@ if (!loaded)
 書かないメンバーを作る:
 
 ```cpp
-struct AUTO_SERIAL Boss
+struct Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+
 	int hp = 0;
 	AUTO_SERIAL_SKIP int cached_damage = 0;  // 書かれない
 };
@@ -120,10 +129,12 @@ struct AUTO_SERIAL Boss
 private のメンバーを持つクラスに使う。足すものはありません:
 
 ```cpp
-class AUTO_SERIAL Boss
+class Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
+
 public:
-	Boss() = default;
+	Boss(int hp, std::string name);
 
 private:
 	int hp_ = 0;
@@ -211,22 +222,30 @@ conan create AutoSerial/packaging/conan/all --version 0.2.3 -s compiler.cppstd=2
 
 | 印 | 書く場所 | 意味 |
 |---|---|---|
-| `AUTO_SERIAL` | `struct`・`class` のキーワードのすぐ後ろ | この型をシリアライズする |
+| `AUTO_SERIAL_CLASS(Type)` | `struct`・`class` の中 | この型をシリアライズする |
 | `AUTO_SERIAL_SKIP` | メンバーの前 | このメンバーは書かない |
-| `AUTO_SERIAL_FRIEND(Type)` | 型の中 | private のメンバーを読めるようにする。要るのは、private のメンバーを持つクラステンプレートだけ |
 
 ```cpp
 template <typename T>
-class AUTO_SERIAL Slot
+class Slot
 {
-	AUTO_SERIAL_FRIEND(Slot<T>);
+	AUTO_SERIAL_CLASS(Slot)
 
 	T value_{};
 	AUTO_SERIAL_SKIP void* cache_ = nullptr;
 };
 ```
 
-印は `auto_serial/marker.h` にあります。コンパイラから見ると何もありません。
+印は `auto_serial/marker.h` にあります。
+
+`AUTO_SERIAL_CLASS(Type)` は、friend の宣言を 2 つと、ライブラリだけが呼べるコンストラクタを 1 つ足します。ライブラリは friend で private のメンバーを読み、そのコンストラクタで読み込む先の値を作ります。なので `Read` に既定のコンストラクタは要りません。
+
+マクロがコンストラクタを宣言するので、その型は集成体ではなくなり、暗黙の既定のコンストラクタも無くなります。
+
+- 使うコンストラクタは自分で書きます。たとえば `Boss() = default;`。
+- 印を付けた型を、別の印を付けた型のメンバーや基底クラスにするときは、既定のコンストラクタが要ります。`std::vector`・`std::optional`・`std::variant`・`std::map` などの要素にするだけなら要りません。
+
+`AUTO_SERIAL_SKIP` は、コンパイラから見ると何もありません。
 
 できるファイル:
 
@@ -240,10 +259,10 @@ class AUTO_SERIAL Slot
 | 関数 | 返すもの |
 |---|---|
 | `Write<Format>(value)` | `Expected<std::vector<std::byte>>` |
-| `Read<T, Format>(bytes)` | `Expected<T>`。`T` に既定のコンストラクタが要る |
+| `Read<T, Format>(bytes)` | `Expected<T>` |
 | `ReadInto<Format>(bytes, value)` | `Expected<void>`。すでにある値に読み込む |
 | `ToJson(value)` | `Expected<std::string>` |
-| `FromJson<T>(text)` | `Expected<T>`。`T` に既定のコンストラクタが要る |
+| `FromJson<T>(text)` | `Expected<T>` |
 | `FromJsonInto(text, value)` | `Expected<void>`。JSON にないメンバーは元の値のまま |
 
 | 書式 | 書くもの | 向いている場面 |
@@ -252,7 +271,7 @@ class AUTO_SERIAL Slot
 | `Fixed` | 型の形のハッシュと、値 | 両側が同じビルド。通信、キャッシュ |
 | JSON | メンバーの名前と値 | 人が読み書きするデータ |
 
-メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL` を付けた型。
+メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL_CLASS` を書いた型。
 
 ## 読めない書き方
 
@@ -263,7 +282,6 @@ class AUTO_SERIAL Slot
 | 無名の名前空間の中の、印を付けた型 | AS0010 | 名前のある名前空間に移す |
 | 印を付けた、明示的な特殊化・部分特殊化 | AS0014 | 元のテンプレートに印を付ける |
 | クラステンプレートの中に入れ子にした、印を付けた型 | AS0015 | テンプレートの外に出す |
-| private のメンバーを持つクラステンプレート | AS0013 | `AUTO_SERIAL_FRIEND(T<args>)` を足す |
 | 型の中の、別のファイルで定義したマクロ | AS0201 | メンバーを作らないマクロなら `--ignore-macro` に名前を渡す |
 | 1 つの宣言を 2 つに割る `#if` | AS0104 | 宣言をまるごと `#if` の中に入れる |
 | 型の中の `#if` で使い、あとで定義し直すマクロ | AS0105 | 定義し直さない |
@@ -283,10 +301,8 @@ class AUTO_SERIAL Slot
 | AS0001 | unterminated literal / unterminated raw string literal |
 | AS0002 | unterminated comment |
 | AS0010 | '*型*' is in an anonymous namespace; it cannot be named from the generated header |
-| AS0013 | private member '*メンバー*' of a class template needs AUTO_SERIAL_FRIEND(*型*) in the type |
 | AS0014 | explicit or partial specializations cannot be marked |
 | AS0015 | '*型*' is nested in a class template, which is not supported |
-| AS0016 | AUTO_SERIAL_EVOLVING was merged into AUTO_SERIAL; write AUTO_SERIAL instead |
 | AS0101 | malformed #*ディレクティブ* |
 | AS0102 | unterminated argument list for macro '*マクロ*' |
 | AS0103 | macro '*マクロ*' expects *N* arguments, got *M* |

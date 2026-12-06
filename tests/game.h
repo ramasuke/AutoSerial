@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -21,16 +22,23 @@ enum class Color : std::uint8_t
 	kBlue,
 };
 
-struct AUTO_SERIAL Shot
+struct Shot
 {
+	AUTO_SERIAL_CLASS(Shot)
+	Shot() = default;
+	Shot(float speed, Color color) : speed(speed), color(color) {}
+
 	float speed = 0.0f;
 	Color color = Color::kRed;
 
 	bool operator==(const Shot&) const = default;
 };
 
-struct AUTO_SERIAL Enemy
+struct Enemy
 {
+	AUTO_SERIAL_CLASS(Enemy)
+	Enemy() = default;
+
 	std::string name;
 	std::int32_t level = 0;
 
@@ -38,8 +46,9 @@ struct AUTO_SERIAL Enemy
 };
 
 // private のメンバーを持つ型
-class AUTO_SERIAL Boss : public Enemy
+class Boss : public Enemy
 {
+	AUTO_SERIAL_CLASS(Boss)
 public:
 	Boss() = default;
 	Boss(int hp, float angle) : hp_(hp), angle_(angle) {}
@@ -59,8 +68,11 @@ private:
 };
 
 // 標準の型を一通り持つ型。
-struct AUTO_SERIAL Everything
+struct Everything
 {
+	AUTO_SERIAL_CLASS(Everything)
+	Everything() = default;
+
 	bool flag = false;
 	char letter = 'a';
 	std::int8_t tiny = 0;
@@ -96,8 +108,15 @@ struct AUTO_SERIAL Everything
 };
 
 // 自分を含む型。
-struct AUTO_SERIAL Node
+struct Node
 {
+	AUTO_SERIAL_CLASS(Node)
+	Node() = default;
+	Node(int value, std::vector<Node> children)
+	    : value(value), children(std::move(children))
+	{
+	}
+
 	int value = 0;
 	std::vector<Node> children;
 
@@ -108,8 +127,11 @@ struct AUTO_SERIAL Node
 // 新しい版では angle を消し (番号 2 は引退)、phase (番号 4) を足した。
 namespace v1
 {
-struct AUTO_SERIAL Save
+struct Save
 {
+	AUTO_SERIAL_CLASS(Save)
+	Save() = default;
+
 	int hp = 0;
 	float angle = 0.0f;
 	std::vector<Shot> shots;
@@ -118,8 +140,11 @@ struct AUTO_SERIAL Save
 
 namespace v2
 {
-struct AUTO_SERIAL Save
+struct Save
 {
+	AUTO_SERIAL_CLASS(Save)
+	Save() = default;
+
 	int hp = 0;
 	std::vector<Shot> shots;
 	std::string phase = "start";

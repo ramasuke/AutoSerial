@@ -7,8 +7,9 @@
 
 #include "auto_serial/marker.h"
 
-class AUTO_SERIAL Boss
+class Boss
 {
+	AUTO_SERIAL_CLASS(Boss)
 public:
 	Boss() = default;
 	Boss(int hp, std::string name) : hp_(hp), name_(std::move(name)) {}
@@ -20,8 +21,14 @@ private:
 	std::string name_;
 };
 
-struct AUTO_SERIAL Stage
+struct Stage
 {
+	AUTO_SERIAL_CLASS(Stage)
+	Stage(std::vector<Boss> bosses, float time)
+	    : bosses(std::move(bosses)), time(time)
+	{
+	}
+
 	std::vector<Boss> bosses;
 	float time = 0.0f;
 

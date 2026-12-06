@@ -4,7 +4,7 @@
     <id>AutoSerial</id>
     <version>@PROJECT_VERSION@</version>
     <authors>ramasuke</authors>
-    <description>C++20 serialization. Mark a type with AUTO_SERIAL and auto_serial_gen lists its members before each build.</description>
+    <description>C++20 serialization. Mark a type with AUTO_SERIAL_CLASS and auto_serial_gen lists its members before each build.</description>
     <license type="expression">MIT</license>
     <licenseUrl>https://licenses.nuget.org/MIT</licenseUrl>
     <projectUrl>@AUTO_SERIAL_URL@</projectUrl>

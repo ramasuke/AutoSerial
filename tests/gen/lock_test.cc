@@ -14,8 +14,8 @@ using testing::ParseText;
 
 RecordType Type(std::string_view members)
 {
-	auto parsed =
-	    ParseText("struct AUTO_SERIAL Save { " + std::string(members) + " };");
+	auto parsed = ParseText("struct Save { AUTO_SERIAL_CLASS(Save) " +
+	                        std::string(members) + " };");
 	EXPECT_FALSE(parsed.diagnostics.HasErrors());
 	return parsed.types.at(0);
 }

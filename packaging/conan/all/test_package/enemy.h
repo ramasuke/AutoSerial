@@ -2,11 +2,15 @@
 #define TEST_PACKAGE_ENEMY_H_
 
 #include <string>
+#include <utility>
 
 #include "auto_serial/marker.h"
 
-struct AUTO_SERIAL Enemy
+struct Enemy
 {
+	AUTO_SERIAL_CLASS(Enemy)
+	Enemy(int hp, std::string name) : hp(hp), name(std::move(name)) {}
+
 	int hp = 0;
 	std::string name;
 

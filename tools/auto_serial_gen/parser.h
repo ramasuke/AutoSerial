@@ -14,9 +14,7 @@ namespace auto_serial_gen
 struct Field
 {
 	std::string name;
-	// protected も含む。
-	bool is_private = false;
-	// AUTO_SERIAL_SKIP。書かないが、集成体のメンバーの数には入る。
+	// AUTO_SERIAL_SKIP。書かない。
 	bool skipped = false;
 	int line = 0;
 	int column = 0;
@@ -49,21 +47,12 @@ struct RecordType
 	// template の型なら "typename T, int N" と "T, N"。
 	std::string template_parameters;
 	std::string template_arguments;
-	bool has_friend = false;
-	bool has_private = false;
-	bool has_constructor = false;
-	bool has_virtual = false;
-	// 数えられないメンバー (SKIP した関数ポインターなど) がある。
-	bool has_unknown = false;
-	bool has_conditional = false;
 	int line = 0;
 	int column = 0;
 
 	bool is_template() const { return !template_parameters.empty(); }
 	// "game::Boss"。template なら引数を付けない。
 	std::string QualifiedName() const;
-	// 生成コードで static_assert を書ける (ツールから集成体と分かる)。
-	bool IsKnownAggregate() const;
 };
 
 // 字句の並び (Preprocess のあと) から、印の付いた型を拾う。

@@ -11,7 +11,7 @@ required_conan_version = ">=2.0"
 class AutoSerialConan(ConanFile):
     name = "autoserial"
     description = (
-        "C++20 serialization. Mark a type with AUTO_SERIAL and "
+        "C++20 serialization. Mark a type with AUTO_SERIAL_CLASS and "
         "auto_serial_gen lists its members before each build."
     )
     license = "MIT"
