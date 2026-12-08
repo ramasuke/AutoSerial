@@ -251,6 +251,8 @@ Files:
 
 - `x.auto_serial.h` is written next to `x.h`. Include it where you call `Write` or `Read`. It can be rebuilt at any time, so you do not need to commit it.
 - `auto_serial.lock` holds the member numbers. **Commit it.** A new member gets the next number, and the number of a removed member is retired and never used again. A renamed member counts as one member removed and one added.
+- Base classes get numbers in the same way. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
+- In `Evolving` data written by versions before 0.4, the members of base classes cannot be read and keep their initial values. `Fixed` and JSON are not affected.
 
 ## API
 

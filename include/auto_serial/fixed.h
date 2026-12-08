@@ -105,7 +105,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(const Self&)
+	void Base(std::uint32_t, const Self&)
 	{
 		hash_.Mix("base");
 		Type<B>();
@@ -237,7 +237,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(const Self& self)
+	void Base(std::uint32_t, const Self& self)
 	{
 		Value(static_cast<const B&>(self));
 	}
@@ -417,7 +417,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(Self& self)
+	void Base(std::uint32_t, Self& self)
 	{
 		Value(static_cast<B&>(self));
 	}

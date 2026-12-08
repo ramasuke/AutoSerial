@@ -70,9 +70,9 @@ struct auto_serial::Fields<game::Boss>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<game::auto_serial_generated::Boss_base0>(self);
-		visitor.Field(1, "hp_", self.hp_);
-		visitor.Field(2, "level", self.level);
+		visitor.template Base<game::auto_serial_generated::Boss_base0>(1, self);
+		visitor.Field(2, "hp_", self.hp_);
+		visitor.Field(3, "level", self.level);
 		visitor.Done();
 	}
 };
@@ -111,7 +111,7 @@ TEST(GeneratorTest, WritesPartialSpecializationForTemplates)
 	                   "Base<T>;"),
 	          std::string::npos);
 	EXPECT_NE(out.find("visitor.template "
-	                   "Base<auto_serial_generated::Box_base0<T, N>>(self);"),
+	                   "Base<auto_serial_generated::Box_base0<T, N>>(1, self);"),
 	          std::string::npos);
 }
 

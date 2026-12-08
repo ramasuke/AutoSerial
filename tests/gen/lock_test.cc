@@ -58,6 +58,68 @@ TEST(LockTest, RenamedMemberGetsNewNumber)
 	EXPECT_EQ(lock.IdOf("Save", "angle"), std::nullopt);
 }
 
+RecordType Derived(std::string_view bases)
+{
+	auto parsed = ParseText("struct Save : " + std::string(bases) +
+	                        " { AUTO_SERIAL_CLASS(Save) int hp; };");
+	EXPECT_FALSE(parsed.diagnostics.HasErrors());
+	return parsed.types.at(0);
+}
+
+TEST(LockTest, NumbersBasesBeforeMembers)
+{
+	Lock lock;
+	lock.Update(Derived("A, public B"));
+	EXPECT_EQ(lock.Serialize(),
+	          std::string(kHeader) + "Save :A 1\nSave :B 2\nSave hp 3\n");
+	EXPECT_EQ(lock.IdOf("Save", Lock::BaseKey("B")), 2);
+}
+
+TEST(LockTest, AddedBaseGetsTheNextNumber)
+{
+	Lock lock;
+	Diagnostics diagnostics;
+	ASSERT_TRUE(lock.Load("Save hp 1\n", "lock", diagnostics));
+	lock.Update(Derived("A"));
+	EXPECT_EQ(lock.Serialize(),
+	          std::string(kHeader) + "Save hp 1\nSave :A 2\n");
+}
+
+TEST(LockTest, ReorderedBasesKeepTheirNumbers)
+{
+	Lock lock;
+	lock.Update(Derived("A, B"));
+	const std::string before = lock.Serialize();
+	lock.Update(Derived("B, A"));
+	EXPECT_EQ(lock.Serialize(), before);
+}
+
+TEST(LockTest, RetiresRemovedAndReplacedBases)
+{
+	Lock lock;
+	lock.Update(Derived("A, B"));
+	lock.Update(Derived("B"));
+	lock.Update(Derived("X"));
+	EXPECT_EQ(lock.Serialize(), std::string(kHeader) +
+	                                "Save :A 1 retired\nSave :B 2 retired\n"
+	                                "Save hp 3\nSave :X 4\n");
+}
+
+TEST(LockTest, BaseWithSpacesSurvivesAReload)
+{
+	Lock lock;
+	lock.Update(Derived("Base<int, 2>"));
+	const std::string text = lock.Serialize();
+	EXPECT_EQ(text,
+	          std::string(kHeader) + "Save :Base<int,2> 1\nSave hp 2\n");
+
+	Lock reloaded;
+	Diagnostics diagnostics;
+	ASSERT_TRUE(reloaded.Load(text, "lock", diagnostics));
+	reloaded.Update(Derived("Base<int, 2>"));
+	EXPECT_EQ(reloaded.Serialize(), text);
+}
+
 TEST(LockTest, RejectsMalformedLines)
 {
 	Lock lock;

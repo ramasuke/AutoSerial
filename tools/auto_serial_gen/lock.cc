@@ -42,9 +42,26 @@ bool Lock::Load(std::string_view text,
 	return true;
 }
 
+std::string Lock::BaseKey(const std::string& base)
+{
+	std::string key = ":";
+	for (const char c : base)
+	{
+		if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
+		{
+			key += c;
+		}
+	}
+	return key;
+}
+
 void Lock::Update(const RecordType& type)
 {
 	std::vector<std::string> current;
+	for (const std::string& base : type.bases)
+	{
+		current.push_back(BaseKey(base));
+	}
 	for (const auto& entry : type.entries)
 	{
 		if (entry.kind == auto_serial_gen::Entry::Kind::kField &&

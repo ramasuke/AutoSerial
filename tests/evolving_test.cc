@@ -6,6 +6,154 @@
 
 #include "game.auto_serial.h"
 
+// 基底クラスを入れ替えた型の、古い版と新しい版。生成ツールを通さず、
+// lock が振るはずの番号を手で書く (:A 1, :B 2, own 3, :X 4)。
+namespace bases
+{
+
+struct A
+{
+	AUTO_SERIAL_CLASS(A)
+	A() = default;
+	int a = 0;
+};
+
+struct B
+{
+	AUTO_SERIAL_CLASS(B)
+	B() = default;
+	int b = 0;
+};
+
+struct X
+{
+	AUTO_SERIAL_CLASS(X)
+	X() = default;
+	int x = 0;
+};
+
+// 古い版。
+struct AB : A, B
+{
+	AUTO_SERIAL_CLASS(AB)
+	AB() = default;
+	int own = 0;
+};
+
+// 並び替えた版。
+struct BA : B, A
+{
+	AUTO_SERIAL_CLASS(BA)
+	BA() = default;
+	int own = 0;
+};
+
+// 前の基底 A を外した版。
+struct OnlyB : B
+{
+	AUTO_SERIAL_CLASS(OnlyB)
+	OnlyB() = default;
+	int own = 0;
+};
+
+// 基底を X に差し替えた版。
+struct Swapped : X
+{
+	AUTO_SERIAL_CLASS(Swapped)
+	Swapped() = default;
+	int own = 0;
+};
+
+// 前に基底 X を足した版。
+struct XAB : X, A, B
+{
+	AUTO_SERIAL_CLASS(XAB)
+	XAB() = default;
+	int own = 0;
+};
+
+}  // namespace bases
+
+#define AUTO_SERIAL_TEST_LEAF(Type, member)                         \
+	template <>                                                     \
+	struct auto_serial::Fields<Type>                                \
+	{                                                               \
+		template <typename Visitor, typename Self>                  \
+		static constexpr void Visit(Visitor&& visitor, Self&& self) \
+		{                                                           \
+			visitor.Field(1, #member, self.member);                 \
+			visitor.Done();                                         \
+		}                                                           \
+	};
+AUTO_SERIAL_TEST_LEAF(bases::A, a)
+AUTO_SERIAL_TEST_LEAF(bases::B, b)
+AUTO_SERIAL_TEST_LEAF(bases::X, x)
+#undef AUTO_SERIAL_TEST_LEAF
+
+template <>
+struct auto_serial::Fields<bases::AB>
+{
+	template <typename Visitor, typename Self>
+	static constexpr void Visit(Visitor&& visitor, Self&& self)
+	{
+		visitor.template Base<bases::A>(1, self);
+		visitor.template Base<bases::B>(2, self);
+		visitor.Field(3, "own", self.own);
+		visitor.Done();
+	}
+};
+
+template <>
+struct auto_serial::Fields<bases::BA>
+{
+	template <typename Visitor, typename Self>
+	static constexpr void Visit(Visitor&& visitor, Self&& self)
+	{
+		visitor.template Base<bases::B>(2, self);
+		visitor.template Base<bases::A>(1, self);
+		visitor.Field(3, "own", self.own);
+		visitor.Done();
+	}
+};
+
+template <>
+struct auto_serial::Fields<bases::OnlyB>
+{
+	template <typename Visitor, typename Self>
+	static constexpr void Visit(Visitor&& visitor, Self&& self)
+	{
+		visitor.template Base<bases::B>(2, self);
+		visitor.Field(3, "own", self.own);
+		visitor.Done();
+	}
+};
+
+template <>
+struct auto_serial::Fields<bases::Swapped>
+{
+	template <typename Visitor, typename Self>
+	static constexpr void Visit(Visitor&& visitor, Self&& self)
+	{
+		visitor.template Base<bases::X>(4, self);
+		visitor.Field(3, "own", self.own);
+		visitor.Done();
+	}
+};
+
+template <>
+struct auto_serial::Fields<bases::XAB>
+{
+	template <typename Visitor, typename Self>
+	static constexpr void Visit(Visitor&& visitor, Self&& self)
+	{
+		visitor.template Base<bases::X>(4, self);
+		visitor.template Base<bases::A>(1, self);
+		visitor.template Base<bases::B>(2, self);
+		visitor.Field(3, "own", self.own);
+		visitor.Done();
+	}
+};
+
 namespace
 {
 
@@ -68,6 +216,62 @@ TEST(EvolvingTest, OldProgramReadsNewData)
 	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
 	EXPECT_EQ(loaded->hp, 12);
 	EXPECT_EQ(loaded->angle, 0.0f);
+}
+
+bases::AB OldAB()
+{
+	bases::AB old;
+	old.a = 11;
+	old.b = 22;
+	old.own = 33;
+	return old;
+}
+
+TEST(EvolvingTest, ReadsBasesAfterReordering)
+{
+	const auto bytes = auto_serial::Write(OldAB());
+	ASSERT_TRUE(bytes.has_value());
+
+	const auto loaded = auto_serial::Read<bases::BA>(*bytes);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->a, 11);
+	EXPECT_EQ(loaded->b, 22);
+	EXPECT_EQ(loaded->own, 33);
+}
+
+TEST(EvolvingTest, ReadsBasesAfterRemovingTheFirst)
+{
+	const auto bytes = auto_serial::Write(OldAB());
+	ASSERT_TRUE(bytes.has_value());
+
+	const auto loaded = auto_serial::Read<bases::OnlyB>(*bytes);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->b, 22);
+	EXPECT_EQ(loaded->own, 33);
+}
+
+TEST(EvolvingTest, LeavesReplacedBaseAtItsDefault)
+{
+	const auto bytes = auto_serial::Write(OldAB());
+	ASSERT_TRUE(bytes.has_value());
+
+	const auto loaded = auto_serial::Read<bases::Swapped>(*bytes);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->x, 0);
+	EXPECT_EQ(loaded->own, 33);
+}
+
+TEST(EvolvingTest, ReadsBasesAfterAddingOneInFront)
+{
+	const auto bytes = auto_serial::Write(OldAB());
+	ASSERT_TRUE(bytes.has_value());
+
+	const auto loaded = auto_serial::Read<bases::XAB>(*bytes);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->x, 0);
+	EXPECT_EQ(loaded->a, 11);
+	EXPECT_EQ(loaded->b, 22);
+	EXPECT_EQ(loaded->own, 33);
 }
 
 TEST(EvolvingTest, ReportsTypeMismatchWithPath)

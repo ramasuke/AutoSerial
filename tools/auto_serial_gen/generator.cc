@@ -84,7 +84,10 @@ void WriteFields(std::string& out, const RecordType& type, const Lock& lock)
 		{
 			alias += '<' + type.template_arguments + '>';
 		}
-		out += "\t\tvisitor.template Base<" + alias + ">(self);\n";
+		const std::string id = std::to_string(
+		    lock.IdOf(type.QualifiedName(), Lock::BaseKey(type.bases[k]))
+		        .value_or(0));
+		out += "\t\tvisitor.template Base<" + alias + ">(" + id + ", self);\n";
 	}
 	for (const Entry& entry : type.entries)
 	{

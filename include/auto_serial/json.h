@@ -38,7 +38,7 @@ public:
 	explicit JsonRecordWriter(JsonWriter& writer) noexcept : writer_(writer) {}
 
 	template <typename B, typename Self>
-	void Base(const Self& self)
+	void Base(std::uint32_t, const Self& self)
 	{
 		static_assert(Record<B>,
 		              "auto_serial: a base class must also be marked with "
@@ -652,7 +652,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(Self& self)
+	void Base(std::uint32_t, Self& self)
 	{
 		static_assert(Record<B>,
 		              "auto_serial: a base class must also be marked with "

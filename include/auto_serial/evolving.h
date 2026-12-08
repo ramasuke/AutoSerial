@@ -79,7 +79,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(const Self& self);
+	void Base(std::uint32_t id, const Self& self);
 
 	template <typename V>
 	void Field(std::uint32_t id, std::string_view name, const V& value);
@@ -186,9 +186,9 @@ private:
 };
 
 template <typename B, typename Self>
-void EvolvingRecordWriter::Base(const Self& self)
+void EvolvingRecordWriter::Base(std::uint32_t id, const Self& self)
 {
-	writer_.Key(0, WireType::kBytes);
+	writer_.Key(id, WireType::kBytes);
 	writer_.Value(static_cast<const B&>(self));
 }
 
@@ -394,18 +394,12 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(Self& self)
+	void Base(std::uint32_t id, Self& self)
 	{
-		std::size_t seen = 0;
-		for (const auto& entry : entries_)
+		if (const EvolvingReader::Entry* found = Find(id))
 		{
-			if (entry.id == 0 && seen++ == base_index_)
-			{
-				Decode(entry, static_cast<B&>(self));
-				break;
-			}
+			Decode(*found, static_cast<B&>(self));
 		}
-		++base_index_;
 	}
 
 	template <typename V>
@@ -415,15 +409,7 @@ public:
 		{
 			return;
 		}
-		// 同じ番号が 2 つあれば、あとのものを使う。
-		const EvolvingReader::Entry* found = nullptr;
-		for (const auto& entry : entries_)
-		{
-			if (entry.id == id)
-			{
-				found = &entry;
-			}
-		}
+		const EvolvingReader::Entry* found = Find(id);
 		if (found == nullptr)
 		{
 			return;
@@ -438,6 +424,20 @@ public:
 	void Done() {}
 
 private:
+	// 同じ番号が 2 つあれば、あとのものを使う。
+	const EvolvingReader::Entry* Find(std::uint32_t id) const
+	{
+		const EvolvingReader::Entry* found = nullptr;
+		for (const auto& entry : entries_)
+		{
+			if (entry.id == id)
+			{
+				found = &entry;
+			}
+		}
+		return found;
+	}
+
 	template <typename V>
 	void Decode(const EvolvingReader::Entry& entry, V& value)
 	{
@@ -456,7 +456,6 @@ private:
 
 	EvolvingReader& reader_;
 	const std::vector<EvolvingReader::Entry>& entries_;
-	std::size_t base_index_ = 0;
 };
 
 template <typename U>
