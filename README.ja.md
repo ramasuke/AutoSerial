@@ -169,7 +169,7 @@ include のパスと、プロジェクトのヘッダー (`ClInclude`) を読む
 include(FetchContent)
 FetchContent_Declare(AutoSerial
 	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
-	GIT_TAG v0.3.0)
+	GIT_TAG v0.4.0)
 FetchContent_MakeAvailable(AutoSerial)
 
 add_executable(game main.cc)
@@ -181,7 +181,7 @@ target_link_libraries(game PRIVATE auto_serial::auto_serial)
 ### CMake (find_package)
 
 ```
-git clone --branch v0.3.0 https://github.com/ramasuke/AutoSerial.git
+git clone --branch v0.4.0 https://github.com/ramasuke/AutoSerial.git
 cmake -S AutoSerial -B AutoSerial/build -DCMAKE_BUILD_TYPE=Release -DAUTO_SERIAL_BUILD_TESTS=OFF
 cmake --build AutoSerial/build
 cmake --install AutoSerial/build --prefix <入れる先>
@@ -213,10 +213,10 @@ recipe はこのリポジトリの [packaging/conan](packaging/conan) にあり�
 
 ```
 git clone https://github.com/ramasuke/AutoSerial.git
-conan create AutoSerial/packaging/conan/all --version 0.3.0 -s compiler.cppstd=20
+conan create AutoSerial/packaging/conan/all --version 0.4.0 -s compiler.cppstd=20
 ```
 
-そのあとは、自分のプロジェクトの requires に `autoserial/0.3.0` を足して、上と同じ `find_package(AutoSerial REQUIRED)` を使います。
+そのあとは、自分のプロジェクトの requires に `autoserial/0.4.0` を足して、上と同じ `find_package(AutoSerial REQUIRED)` を使います。
 
 ## 印の書き方
 

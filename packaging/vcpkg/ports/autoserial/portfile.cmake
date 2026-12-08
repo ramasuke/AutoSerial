@@ -2,7 +2,7 @@ vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO ramasuke/AutoSerial
     REF "v${VERSION}"
-    SHA512 c2f219a3d9a1a629d3871737acf2625021e9b31f4ac9cb80cf8557a4cb51b8f3b88e7e7cdf503e12c535e6a021b33663b931800af39ba7b1704dca5d5b535298
+    SHA512 0
     HEAD_REF main
 )
 
