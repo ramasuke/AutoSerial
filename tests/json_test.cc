@@ -13,7 +13,7 @@ namespace
 
 using auto_serial::ErrorCode;
 
-TEST(JsonTest, WritesBaseMembersIntoTheSameObject)
+TEST(JsonTest, WritesBaseUnderItsName)
 {
 	game::Boss boss(42, 1.5f);
 	boss.name = "Golem";
@@ -21,8 +21,49 @@ TEST(JsonTest, WritesBaseMembersIntoTheSameObject)
 	boss.shots() = {{3.0f, game::Color::kBlue}};
 	const auto json = auto_serial::ToJson(boss);
 	ASSERT_TRUE(json.has_value());
-	EXPECT_EQ(*json, R"({"name":"Golem","level":7,"hp_":42,"angle_":1.5,)"
+	EXPECT_EQ(*json, R"({"Enemy":{"name":"Golem","level":7},"hp_":42,"angle_":1.5,)"
 	                 R"("shots_":[{"speed":3,"color":2}]})");
+}
+
+TEST(JsonTest, KeepsMembersWithTheSameNameAsABaseMemberApart)
+{
+	game::NamedBoss boss;
+	boss.Enemy::name = "base";
+	boss.level = 3;
+	boss.name = "derived";
+	const auto json = auto_serial::ToJson(boss);
+	ASSERT_TRUE(json.has_value());
+	EXPECT_EQ(*json,
+	          R"({"Enemy":{"name":"base","level":3},"name":"derived"})");
+	const auto loaded = auto_serial::FromJson<game::NamedBoss>(*json);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->Enemy::name, "base");
+	EXPECT_EQ(loaded->name, "derived");
+	EXPECT_EQ(*loaded, boss);
+}
+
+TEST(JsonTest, KeepsTheBaseWhenItsKeyIsMissing)
+{
+	game::Boss boss(1, 0.0f);
+	boss.name = "kept";
+	const auto result = auto_serial::FromJsonInto(R"({"hp_":9})", boss);
+	ASSERT_TRUE(result.has_value()) << auto_serial::ToString(result.error());
+	EXPECT_EQ(boss.name, "kept");
+	EXPECT_EQ(boss.hp(), 9);
+}
+
+TEST(JsonTest, ReportsBaseErrorsWithPath)
+{
+	const auto not_object =
+	    auto_serial::FromJson<game::Boss>(R"({"Enemy":[1]})");
+	ASSERT_FALSE(not_object.has_value());
+	EXPECT_EQ(not_object.error().code, ErrorCode::kTypeMismatch);
+	EXPECT_EQ(not_object.error().path, "Enemy");
+
+	const auto inside =
+	    auto_serial::FromJson<game::Boss>(R"({"Enemy":{"level":"x"}})");
+	ASSERT_FALSE(inside.has_value());
+	EXPECT_EQ(inside.error().path, "Enemy.level");
 }
 
 TEST(JsonTest, RoundTripsStandardTypes)

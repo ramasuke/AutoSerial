@@ -266,6 +266,17 @@ TEST(ParserTest, RejectsTypesThatCannotBeNamed)
 	    Codes{"AS0014"});
 }
 
+TEST(ParserTest, RejectsMembersNamedAfterABase)
+{
+	EXPECT_EQ(ErrorCodes(ParseText("struct D : Enemy, Base<int, 2> { "
+	                               "AUTO_SERIAL_CLASS(D) int Enemy; int a; };")
+	                         .diagnostics),
+	          Codes{"AS0210"});
+	EXPECT_FALSE(ParseText("struct D : Enemy { AUTO_SERIAL_CLASS(D) "
+	                       "AUTO_SERIAL_SKIP int Enemy; int a; };")
+	                 .diagnostics.HasErrors());
+}
+
 TEST(ParserTest, AcceptsSkippedMembersThatCannotBeRead)
 {
 	const auto parsed = ParseText(R"(

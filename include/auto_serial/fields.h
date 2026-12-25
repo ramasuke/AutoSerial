@@ -15,7 +15,7 @@ namespace auto_serial
 //     template <typename Visitor, typename Self>
 //     static constexpr void Visit(Visitor&& visitor, Self&& self)
 //     {
-//         visitor.template Base<game::Enemy>(2, self);
+//         visitor.template Base<game::Enemy>(2, "Enemy", self);
 //         visitor.Field(1, "hp_", self.hp_);
 //         visitor.Done();
 //     }

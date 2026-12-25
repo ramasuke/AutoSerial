@@ -4,7 +4,8 @@
 
 // JSON。人が読む・直すデータ (設定やデバッグの出力) に使う。
 //
-// 型はオブジェクトで、基底クラスのメンバーも同じオブジェクトに並べる。
+// 型はオブジェクトで、基底クラスはその名前のキーの下のオブジェクトに入れる
+// (派生クラスと同じ名前のメンバーがあっても重ならない)。
 // 入れ物・配列・pair・tuple は配列、map は [キー, 値] の配列、optional は
 // 空なら null、variant は {"index": 添字, "value": 値}。
 // 読むとき、知らないキーは飛ばし、ないキーのメンバーは初期値のままにする。
@@ -38,13 +39,7 @@ public:
 	explicit JsonRecordWriter(JsonWriter& writer) noexcept : writer_(writer) {}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, const Self& self)
-	{
-		static_assert(Record<B>,
-		              "auto_serial: a base class must also be marked with "
-		              "AUTO_SERIAL_CLASS.");
-		Fields<B>::Visit(*this, static_cast<const B&>(self));
-	}
+	void Base(std::uint32_t, std::string_view name, const Self& self);
 
 	template <typename V>
 	void Field(std::uint32_t, std::string_view name, const V& value);
@@ -219,6 +214,17 @@ private:
 	std::string& out_;
 	std::optional<Error> error_;
 };
+
+template <typename B, typename Self>
+void JsonRecordWriter::Base(std::uint32_t,
+                            std::string_view name,
+                            const Self& self)
+{
+	static_assert(Record<B>,
+	              "auto_serial: a base class must also be marked with "
+	              "AUTO_SERIAL_CLASS.");
+	Field(0, name, static_cast<const B&>(self));
+}
 
 template <typename V>
 void JsonRecordWriter::Field(std::uint32_t,
@@ -652,13 +658,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, Self& self)
-	{
-		static_assert(Record<B>,
-		              "auto_serial: a base class must also be marked with "
-		              "AUTO_SERIAL_CLASS.");
-		Fields<B>::Visit(*this, static_cast<B&>(self));
-	}
+	void Base(std::uint32_t, std::string_view name, Self& self);
 
 	template <typename V>
 	void Field(std::uint32_t, std::string_view name, V& value);
@@ -857,6 +857,17 @@ public:
 private:
 	std::optional<Error> error_;
 };
+
+// キーがなければ基底クラスは元の値のまま。あれば、その下のオブジェクトを
+// 基底クラスの型として読む。
+template <typename B, typename Self>
+void JsonRecordBinder::Base(std::uint32_t, std::string_view name, Self& self)
+{
+	static_assert(Record<B>,
+	              "auto_serial: a base class must also be marked with "
+	              "AUTO_SERIAL_CLASS.");
+	Field(0, name, static_cast<B&>(self));
+}
 
 template <typename V>
 void JsonRecordBinder::Field(std::uint32_t, std::string_view name, V& value)

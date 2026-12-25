@@ -253,6 +253,7 @@ class Slot
 - `auto_serial.lock` はメンバーの番号を残します。**コミットしてください。** 足したメンバーは次の番号になり、消したメンバーの番号は引退して二度と使われません。名前を変えたメンバーは、1 つ消して 1 つ足したものとして扱います。
 - 基底クラスにも同じように番号が付きます。基底クラスを並び替えても、足し引きしても、その前に書いたデータを読めます。型名を変えた基底クラスは、1 つ消して 1 つ足したものとして扱います。
 - 0.4 より前の版で書いた `Evolving` のデータは、基底クラスのメンバーを読めず、初期値のままになります。`Fixed` と JSON には影響しません。
+- JSON では、基底クラスはその名前のキーの下の、別のオブジェクトに入ります。たとえば `{"Enemy":{"name":"Golem"},"hp_":42}`。派生クラスのメンバーは、基底クラスのメンバーと同じ名前でもかまいません。0.5 より前の版で書いた JSON は、基底クラスのメンバーを読めず、初期値のままになります。
 
 ## API
 
@@ -291,6 +292,7 @@ class Slot
 | 関数ポインタ・参照・`const`・ビットフィールドのメンバー | AS0204, AS0205, AS0206, AS0209 | `AUTO_SERIAL_SKIP` を付ける |
 | 無名の `struct`・`union` のメンバー | AS0207 | 型に名前を付ける |
 | `struct { ... } a;`・`enum { ... } b;` | AS0208 | 先に型を定義してから、メンバーを宣言する |
+| 基底クラスと同じ名前のメンバー | AS0210 | 名前を変えるか、`AUTO_SERIAL_SKIP` を付ける |
 
 ## エラー
 
@@ -320,6 +322,7 @@ class Slot
 | AS0207 | anonymous struct and union members are not supported |
 | AS0208 | declare members of a type defined in place separately |
 | AS0209 | bit-field '*メンバー*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
+| AS0210 | member '*メンバー*' has the same name as a base class; rename it or mark it AUTO_SERIAL_SKIP |
 | AS0300 | malformed line in the lock file |
 | AS0400 | no such file or directory / cannot read the file |
 | AS0401 | cannot write the file |

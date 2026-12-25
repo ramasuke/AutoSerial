@@ -44,15 +44,7 @@ bool Lock::Load(std::string_view text,
 
 std::string Lock::BaseKey(const std::string& base)
 {
-	std::string key = ":";
-	for (const char c : base)
-	{
-		if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
-		{
-			key += c;
-		}
-	}
-	return key;
+	return ':' + BaseName(base);
 }
 
 void Lock::Update(const RecordType& type)

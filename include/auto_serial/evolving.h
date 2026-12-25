@@ -79,7 +79,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t id, const Self& self);
+	void Base(std::uint32_t id, std::string_view, const Self& self);
 
 	template <typename V>
 	void Field(std::uint32_t id, std::string_view name, const V& value);
@@ -186,7 +186,7 @@ private:
 };
 
 template <typename B, typename Self>
-void EvolvingRecordWriter::Base(std::uint32_t id, const Self& self)
+void EvolvingRecordWriter::Base(std::uint32_t id, std::string_view, const Self& self)
 {
 	writer_.Key(id, WireType::kBytes);
 	writer_.Value(static_cast<const B&>(self));
@@ -394,7 +394,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t id, Self& self)
+	void Base(std::uint32_t id, std::string_view, Self& self)
 	{
 		if (const EvolvingReader::Entry* found = Find(id))
 		{

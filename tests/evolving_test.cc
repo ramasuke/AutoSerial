@@ -96,8 +96,8 @@ struct auto_serial::Fields<bases::AB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::A>(1, self);
-		visitor.template Base<bases::B>(2, self);
+		visitor.template Base<bases::A>(1, "A", self);
+		visitor.template Base<bases::B>(2, "B", self);
 		visitor.Field(3, "own", self.own);
 		visitor.Done();
 	}
@@ -109,8 +109,8 @@ struct auto_serial::Fields<bases::BA>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::B>(2, self);
-		visitor.template Base<bases::A>(1, self);
+		visitor.template Base<bases::B>(2, "B", self);
+		visitor.template Base<bases::A>(1, "A", self);
 		visitor.Field(3, "own", self.own);
 		visitor.Done();
 	}
@@ -122,7 +122,7 @@ struct auto_serial::Fields<bases::OnlyB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::B>(2, self);
+		visitor.template Base<bases::B>(2, "B", self);
 		visitor.Field(3, "own", self.own);
 		visitor.Done();
 	}
@@ -134,7 +134,7 @@ struct auto_serial::Fields<bases::Swapped>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::X>(4, self);
+		visitor.template Base<bases::X>(4, "X", self);
 		visitor.Field(3, "own", self.own);
 		visitor.Done();
 	}
@@ -146,9 +146,9 @@ struct auto_serial::Fields<bases::XAB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::X>(4, self);
-		visitor.template Base<bases::A>(1, self);
-		visitor.template Base<bases::B>(2, self);
+		visitor.template Base<bases::X>(4, "X", self);
+		visitor.template Base<bases::A>(1, "A", self);
+		visitor.template Base<bases::B>(2, "B", self);
 		visitor.Field(3, "own", self.own);
 		visitor.Done();
 	}

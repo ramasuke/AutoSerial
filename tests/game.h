@@ -67,6 +67,17 @@ private:
 	AUTO_SERIAL_SKIP void* texture_ = nullptr;
 };
 
+// 基底クラスと同じ名前のメンバーを持つ型。
+struct NamedBoss : Enemy
+{
+	AUTO_SERIAL_CLASS(NamedBoss)
+	NamedBoss() = default;
+
+	std::string name;
+
+	bool operator==(const NamedBoss&) const = default;
+};
+
 // 標準の型を一通り持つ型。
 struct Everything
 {

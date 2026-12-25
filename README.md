@@ -253,6 +253,7 @@ Files:
 - `auto_serial.lock` holds the member numbers. **Commit it.** A new member gets the next number, and the number of a removed member is retired and never used again. A renamed member counts as one member removed and one added.
 - Base classes get numbers in the same way. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
 - In `Evolving` data written by versions before 0.4, the members of base classes cannot be read and keep their initial values. `Fixed` and JSON are not affected.
+- JSON puts each base class in its own object under the name of the base class, for example `{"Enemy":{"name":"Golem"},"hp_":42}`. A member of the derived class can have the same name as a member of the base class. In JSON written by versions before 0.5, the members of base classes cannot be read and keep their initial values.
 
 ## API
 
@@ -291,6 +292,7 @@ Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::
 | Function pointer, reference, `const` and bit-field members | AS0204, AS0205, AS0206, AS0209 | Mark them `AUTO_SERIAL_SKIP` |
 | Anonymous `struct` and `union` members | AS0207 | Give the type a name |
 | `struct { ... } a;` and `enum { ... } b;` | AS0208 | Define the type first, then declare the member |
+| A member with the same name as a base class | AS0210 | Rename it, or mark it `AUTO_SERIAL_SKIP` |
 
 ## Errors
 
@@ -320,6 +322,7 @@ The format is the same as the compiler's, so the IDE can jump to the line: `boss
 | AS0207 | anonymous struct and union members are not supported |
 | AS0208 | declare members of a type defined in place separately |
 | AS0209 | bit-field '*member*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
+| AS0210 | member '*member*' has the same name as a base class; rename it or mark it AUTO_SERIAL_SKIP |
 | AS0300 | malformed line in the lock file |
 | AS0400 | no such file or directory / cannot read the file |
 | AS0401 | cannot write the file |

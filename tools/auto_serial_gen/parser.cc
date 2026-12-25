@@ -1220,6 +1220,16 @@ private:
 					          "' cannot be bound to a reference; mark it "
 					          "AUTO_SERIAL_SKIP");
 				}
+				// JSON では基底クラスの名前もキーになる。
+				else if (std::ranges::any_of(
+				             record.bases, [&](const std::string& base)
+				             { return BaseName(base) == at.text; }))
+				{
+					Error(at, "AS0210",
+					      "member '" + at.text +
+					          "' has the same name as a base class; rename it "
+					          "or mark it AUTO_SERIAL_SKIP");
+				}
 			}
 			Entry entry;
 			entry.field.name = at.text;
@@ -1245,6 +1255,19 @@ private:
 std::string RecordType::QualifiedName() const
 {
 	return Qualify(Qualify(namespace_name, class_path), name);
+}
+
+std::string BaseName(const std::string& base)
+{
+	std::string name;
+	for (const char c : base)
+	{
+		if (c != ' ' && c != '\t' && c != '\r' && c != '\n')
+		{
+			name += c;
+		}
+	}
+	return name;
 }
 
 std::vector<RecordType> Parse(const std::vector<Token>& tokens,

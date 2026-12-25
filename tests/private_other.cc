@@ -6,7 +6,7 @@ namespace
 struct DoubleInts
 {
 	template <typename B, typename Self>
-	void Base(std::uint32_t, Self&)
+	void Base(std::uint32_t, std::string_view, Self&)
 	{
 	}
 
