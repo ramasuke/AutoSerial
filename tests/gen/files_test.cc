@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <fstream>
+#include <random>
+#include <string>
 
 #include <gtest/gtest.h>
 
@@ -17,7 +19,12 @@ class CollectHeadersTest : public ::testing::Test
 protected:
 	void SetUp() override
 	{
-		root_ = fs::temp_directory_path() / "auto_serial_gen_files_test";
+		// テストは 1 つずつ別のプロセスで並んで走るので、フォルダを分ける。
+		const auto* info =
+		    ::testing::UnitTest::GetInstance()->current_test_info();
+		root_ = fs::temp_directory_path() /
+		        ("auto_serial_gen_files_test_" + std::string(info->name()) +
+		         "_" + std::to_string(std::random_device{}()));
 		fs::remove_all(root_);
 		fs::create_directories(root_);
 	}
