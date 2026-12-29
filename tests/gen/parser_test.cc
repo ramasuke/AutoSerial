@@ -92,6 +92,27 @@ struct S { AUTO_SERIAL_CLASS(S)
 	EXPECT_EQ(FieldNames(s), (Names{"texture", "v_", "w_"}));
 }
 
+// 値を 1 つ包む型を作る 1 行のマクロは、型の外にあれば読み飛ばす。
+TEST(ParserTest, SkipsUnknownMacrosOutsideTheType)
+{
+	const auto parsed = ParseText(R"(
+namespace game {
+AUTO_UNIT(UserId, int);
+AUTO_UNIT(Hp, int)
+struct Player { AUTO_SERIAL_CLASS(Player)
+  UserId id;
+  Hp hp;
+};
+AUTO_UNIT(Mp, int);
+}
+)");
+	ASSERT_FALSE(parsed.diagnostics.HasErrors())
+	    << Format(parsed.diagnostics.list()[0]);
+	ASSERT_EQ(parsed.types.size(), 1u);
+	EXPECT_EQ(parsed.types[0].QualifiedName(), "game::Player");
+	EXPECT_EQ(FieldNames(parsed.types[0]), (Names{"id", "hp"}));
+}
+
 TEST(ParserTest, ReadsTheHeadOfTheType)
 {
 	const auto parsed = ParseText(R"(

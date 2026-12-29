@@ -20,6 +20,7 @@
 #include "auto_serial/marker.h"
 #include "auto_serial/traits.h"
 #include "auto_serial/version.h"
+#include "auto_serial/wrapper.h"
 
 namespace auto_serial
 {

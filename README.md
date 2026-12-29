@@ -297,6 +297,55 @@ If `T` has virtual functions, `std::unique_ptr<T>` is written as the actual type
 - RTTI is required (`/GR` in MSVC, on by default).
 - `std::shared_ptr` is not supported.
 
+### Types that wrap one value
+
+A type that wraps one value, such as `Meter` or `UserId`, is read and written as the value inside once you specialize `auto_serial::Wrapper` for it. Do not mark it with `AUTO_SERIAL_CLASS`.
+
+```cpp
+// meter.h
+class Meter
+{
+public:
+	explicit Meter(int raw) : raw_(raw) {}
+	const int& raw() const { return raw_; }
+
+private:
+	int raw_;
+};
+
+template <>
+struct auto_serial::Wrapper<Meter>
+{
+	using Inner = int;
+	static const Inner& Get(const Meter& meter) { return meter.raw(); }
+	static Meter From(Inner inner) { return Meter(inner); }
+};
+```
+
+The specialization has `Inner` (the type of the value inside), `Get` (returns the value inside) and `From` (makes the type from the value inside). `Wrapper` is in `auto_serial/wrapper.h`, which `auto_serial/auto_serial.h` also includes. The specialization must be visible before the type is passed to `Write` or `Read`. The header of the wrapping type is the safe place for it.
+
+- In all three formats the bytes and the JSON are the same as for the value inside. You can change `int hp` to `Hp hp` and still read the data written before, and the shape hash of `Fixed` does not change.
+- `Inner` can be any type you can use as a member, including a type marked with `AUTO_SERIAL_CLASS`. It must be copyable.
+- `Get` can return a reference or a value.
+- The wrapping type needs no default constructor. `Read` makes it with `From`.
+- Reading copies the current value with `Get`, reads into the copy, and puts it back with `From`. When reading fails, the wrapping value is left as it was.
+- It also works as an element of `std::vector`, `std::optional` and others, as a key of `std::map`, and as the value passed straight to `Write`.
+- A type with both `AUTO_SERIAL_CLASS` and a specialization of `Wrapper` is a compile error.
+
+When you have many types of the same form, declare them all at once with a partial specialization constrained by a concept.
+
+```cpp
+template <MyUnit T>
+struct auto_serial::Wrapper<T>
+{
+	using Inner = typename T::ValueType;
+	static Inner Get(const T& unit) { return unit.value(); }
+	static T From(Inner inner) { return T(std::move(inner)); }
+};
+```
+
+When a macro makes the wrapping types (`MY_UNIT(Hp, int);`), write the macro outside the types marked with `AUTO_SERIAL_CLASS`. `auto_serial_gen` skips macros outside a type. Inside a type the macro is reported as AS0201, so pass its name to `--ignore-macro`.
+
 ## API
 
 Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
@@ -316,7 +365,7 @@ Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
 | `Fixed` | A hash of the type's shape, then the values | Both sides are the same build: networking, caches |
 | JSON | Member names and values | People read or edit the data |
 
-Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::unique_ptr`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL_CLASS`.
+Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::unique_ptr`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, any type marked with `AUTO_SERIAL_CLASS`, and any type with a specialization of `auto_serial::Wrapper` ([Types that wrap one value](#types-that-wrap-one-value)).
 
 ## What the tool cannot read
 

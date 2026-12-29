@@ -55,7 +55,11 @@ template <typename T>
 constexpr WireType WireTypeOf() noexcept
 {
 	using U = std::remove_cv_t<T>;
-	if constexpr (Boolean<U> || Integer<U> || Enum<U>)
+	if constexpr (Wrapped<U>)
+	{
+		return WireTypeOf<InnerOf<U>>();
+	}
+	else if constexpr (Boolean<U> || Integer<U> || Enum<U>)
 	{
 		return WireType::kVarint;
 	}
@@ -121,7 +125,12 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			const InnerOf<U>& inner = Wrapper<U>::Get(value);
+			Value(inner);
+		}
+		else if constexpr (Boolean<U>)
 		{
 			out_.PutVarint(value ? 1 : 0);
 		}
@@ -292,7 +301,17 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			// 今の値を写して読む。失敗したら value は元のまま。
+			InnerOf<U> inner = Wrapper<U>::Get(value);
+			Value(inner);
+			if (!failed())
+			{
+				value = Wrapper<U>::From(std::move(inner));
+			}
+		}
+		else if constexpr (Boolean<U>)
 		{
 			std::uint64_t raw;
 			if (!GetVarint(raw))

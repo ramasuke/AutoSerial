@@ -41,7 +41,8 @@ add_executable(auto_serial_tests
 	json_test.cc
 	pointer_test.cc
 	private_test.cc
-	private_other.cc)
+	private_other.cc
+	wrapper_test.cc)
 target_include_directories(auto_serial_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${generated_dir})
 target_link_libraries(auto_serial_tests PRIVATE auto_serial::auto_serial GTest::gtest_main)
 add_executable(auto_serial_gen_tests

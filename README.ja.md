@@ -297,6 +297,55 @@ class Slot
 - RTTI が要ります (MSVC では `/GR`。既定で有効)。
 - `std::shared_ptr` は使えません。
 
+### 値を 1 つ包む型
+
+`Meter` や `UserId` のように値を 1 つ包む型は、`auto_serial::Wrapper` を特殊化すると、中の値として読み書きできます。`AUTO_SERIAL_CLASS` は書きません。
+
+```cpp
+// meter.h
+class Meter
+{
+public:
+	explicit Meter(int raw) : raw_(raw) {}
+	const int& raw() const { return raw_; }
+
+private:
+	int raw_;
+};
+
+template <>
+struct auto_serial::Wrapper<Meter>
+{
+	using Inner = int;
+	static const Inner& Get(const Meter& meter) { return meter.raw(); }
+	static Meter From(Inner inner) { return Meter(inner); }
+};
+```
+
+特殊化には `Inner` (中の値の型)、`Get` (中の値を出す)、`From` (中の値から作る) を書きます。`Wrapper` は `auto_serial/wrapper.h` にあり、`auto_serial/auto_serial.h` からも読まれます。特殊化は、その型を `Write` や `Read` に渡すところより前に見えるようにします。包む型のヘッダーに書くのが確実です。
+
+- 3 つの書式とも、中の値をそのまま書いたときと同じバイト・同じ JSON になります。`int hp` を `Hp hp` に変えても、前に書いたデータを読めて、`Fixed` の形のハッシュも変わりません。
+- `Inner` は、メンバーに使える型なら何でもかまいません。`AUTO_SERIAL_CLASS` を書いた型も使えます。コピーできる型にします。
+- `Get` は参照でも値でも返せます。
+- 包む型に既定のコンストラクタは要りません。`Read` は `From` で作ります。
+- 読むときは、`Get` で今の値を写し、それに読み込んでから `From` で戻します。読むのに失敗したとき、包む型の値は元のままです。
+- `std::vector`・`std::optional`・`std::map` のキーなどの要素にも、`Write` に直に渡す値にも使えます。
+- 1 つの型に `AUTO_SERIAL_CLASS` と `Wrapper` の特殊化の両方を書くと、コンパイルエラーになります。
+
+同じ作りの型がたくさんあるときは、concept を付けた部分特殊化でまとめて宣言できます。
+
+```cpp
+template <MyUnit T>
+struct auto_serial::Wrapper<T>
+{
+	using Inner = typename T::ValueType;
+	static Inner Get(const T& unit) { return unit.value(); }
+	static T From(Inner inner) { return T(std::move(inner)); }
+};
+```
+
+包む型をマクロで作っているとき (`MY_UNIT(Hp, int);` の形) は、そのマクロを `AUTO_SERIAL_CLASS` を書いた型の外に書きます。型の外のマクロは `auto_serial_gen` が読み飛ばします。型の中に書くと AS0201 になるので、`--ignore-macro` にマクロの名前を渡します。
+
 ## API
 
 すべて `auto_serial/auto_serial.h` の、名前空間 `auto_serial` にあります。
@@ -316,7 +365,7 @@ class Slot
 | `Fixed` | 型の形のハッシュと、値 | 両側が同じビルド。通信、キャッシュ |
 | JSON | メンバーの名前と値 | 人が読み書きするデータ |
 
-メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::unique_ptr`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL_CLASS` を書いた型。
+メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::unique_ptr`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL_CLASS` を書いた型、`auto_serial::Wrapper` を特殊化した型 ([値を 1 つ包む型](#値を-1-つ包む型))。
 
 ## 読めない書き方
 

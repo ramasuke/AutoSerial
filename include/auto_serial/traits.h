@@ -13,6 +13,7 @@
 #include <variant>
 
 #include "auto_serial/fields.h"
+#include "auto_serial/wrapper.h"
 
 namespace auto_serial::internal
 {
@@ -146,12 +147,16 @@ using IntegerOf = typename IntegerOfImpl<T>::Type;
 template <typename T>
 using UnsignedOf = std::make_unsigned_t<IntegerOf<T>>;
 
+// Wrapper を特殊化した型が、中の値として読み書きする型。
+template <typename T>
+using InnerOf = typename Wrapper<std::remove_cv_t<T>>::Inner;
+
 // 型が直列化できない理由を、コンパイルエラーの文に出す。
 template <typename T>
 inline constexpr bool kSerializable =
     Boolean<T> || Integer<T> || Enum<T> || Float<T> || String<T> ||
     Optional<T> || UniquePtr<T> || Variant<T> || FixedArray<T> || TupleLike<T> ||
-    Container<T> || Record<T>;
+    Container<T> || Record<T> || Wrapped<T>;
 
 template <typename T>
 constexpr void RequireSerializable()
@@ -159,12 +164,18 @@ constexpr void RequireSerializable()
 	static_assert(
 	    kSerializable<T>,
 	    "auto_serial: this type cannot be serialized. Mark the class "
-	    "with AUTO_SERIAL_CLASS and include its .auto_serial.h, or use a "
-	    "supported standard type.");
+	    "with AUTO_SERIAL_CLASS and include its .auto_serial.h, use a "
+	    "supported standard type, or specialize auto_serial::Wrapper for "
+	    "a type that wraps one value.");
+	static_assert(
+	    !(Wrapped<T> && Record<T>),
+	    "auto_serial: this type has both AUTO_SERIAL_CLASS and a "
+	    "specialization of auto_serial::Wrapper. Keep only one of them.");
 }
 
-// 読み込む先の値を作る。印を付けた型は Access のコンストラクタで、pair・
-// tuple・std::array は要素ごとに、ほかは値初期化で作る。
+// 読み込む先の値を作る。印を付けた型は Access のコンストラクタで、包む型は
+// Wrapper の From で、pair・tuple・std::array は要素ごとに、ほかは
+// 値初期化で作る。
 template <typename T>
 constexpr T Make();
 
@@ -178,6 +189,17 @@ template <Record T>
 struct Maker<T>
 {
 	static constexpr T Make() { return Constructor::Make<T>(); }
+};
+
+// 包む型は、中の値を作ってから包む。
+template <typename T>
+    requires Wrapped<T> && (!Record<T>)
+struct Maker<T>
+{
+	static constexpr T Make()
+	{
+		return Wrapper<T>::From(internal::Make<InnerOf<T>>());
+	}
 };
 
 template <typename A, typename B>

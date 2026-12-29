@@ -48,7 +48,12 @@ public:
 	{
 		using U = std::remove_cv_t<T>;
 		RequireSerializable<U>();
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			// 包む型の名前は混ぜない。中の型と同じ形になる。
+			Type<InnerOf<U>>();
+		}
+		else if constexpr (Boolean<U>)
 		{
 			hash_.Mix("bool");
 		}
@@ -262,7 +267,12 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			const InnerOf<U>& inner = Wrapper<U>::Get(value);
+			Value(inner);
+		}
+		else if constexpr (Boolean<U>)
 		{
 			out_.PutByte(value ? 1 : 0);
 		}
@@ -421,7 +431,17 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			// 今の値を写して読む。失敗したら value は元のまま。
+			InnerOf<U> inner = Wrapper<U>::Get(value);
+			Value(inner);
+			if (!failed())
+			{
+				value = Wrapper<U>::From(std::move(inner));
+			}
+		}
+		else if constexpr (Boolean<U>)
 		{
 			std::uint8_t byte;
 			if (!in_.GetByte(byte))

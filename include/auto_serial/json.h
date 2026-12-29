@@ -72,7 +72,12 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			const InnerOf<U>& inner = Wrapper<U>::Get(value);
+			Value(inner);
+		}
+		else if constexpr (Boolean<U>)
 		{
 			out_ += value ? "true" : "false";
 		}
@@ -738,7 +743,17 @@ public:
 		{
 			return;
 		}
-		if constexpr (Boolean<U>)
+		if constexpr (Wrapped<U>)
+		{
+			// 今の値を写して読む。失敗したら value は元のまま。
+			InnerOf<U> inner = Wrapper<U>::Get(value);
+			Value(json, inner);
+			if (!failed())
+			{
+				value = Wrapper<U>::From(std::move(inner));
+			}
+		}
+		else if constexpr (Boolean<U>)
 		{
 			if (json.kind != Kind::kBool)
 			{
