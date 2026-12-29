@@ -27,12 +27,15 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <typeinfo>
 #include <unordered_map>
@@ -83,18 +86,142 @@ constexpr WireType WireTypeOf() noexcept
 	}
 }
 
+// メンバーの型の印。名前の表に名前と並べて書き、名前と印の両方が合う
+// メンバーだけを読む。型を変えたメンバーは別のメンバーになり、前の値を
+// 読まない。印は「同じ値として読める型」で分ける。整数は符号の有無だけを
+// 見るので、int を std::int64_t に広げても読める。
+namespace evolving_type
+{
+// 基底クラスと、unique_ptr の指す型の名前。
+inline constexpr std::uint32_t kNone = 0;
+inline constexpr std::uint32_t kBool = 1;
+inline constexpr std::uint32_t kSigned = 2;
+inline constexpr std::uint32_t kUnsigned = 3;
+inline constexpr std::uint32_t kFloat = 4;
+inline constexpr std::uint32_t kDouble = 5;
+inline constexpr std::uint32_t kString = 6;
+// 中のメンバーは、それぞれの名前と印で照らし合わせる。
+inline constexpr std::uint32_t kRecord = 7;
+// 選択肢は見ない。末尾に選択肢を足しても読める。
+inline constexpr std::uint32_t kVariant = 8;
+// 仮想関数のある型を指す unique_ptr。指す型はデータの中の名前で決まる。
+inline constexpr std::uint32_t kPointer = 9;
+// ここから下は、中の型の印と混ぜる。
+inline constexpr std::uint32_t kOptional = 10;
+inline constexpr std::uint32_t kSequence = 11;
+inline constexpr std::uint32_t kTuple = 12;
+
+// 混ぜた印は 128 以上、varint で 3 バイトまでにする。
+constexpr std::uint32_t Mix(std::initializer_list<std::uint32_t> parts) noexcept
+{
+	std::uint32_t hash = 2166136261u;
+	for (const std::uint32_t part : parts)
+	{
+		hash = (hash ^ part) * 16777619u;
+	}
+	return 128 + (hash ^ (hash >> 15)) % ((1u << 21) - 128);
+}
+}  // namespace evolving_type
+
+template <typename T>
+constexpr std::uint32_t EvolvingTypeOf() noexcept
+{
+	using U = std::remove_cv_t<T>;
+	if constexpr (Wrapped<U>)
+	{
+		return EvolvingTypeOf<InnerOf<U>>();
+	}
+	else if constexpr (Boolean<U>)
+	{
+		return evolving_type::kBool;
+	}
+	else if constexpr (Integer<U> || Enum<U>)
+	{
+		return std::is_signed_v<IntegerOf<U>> ? evolving_type::kSigned
+		                                      : evolving_type::kUnsigned;
+	}
+	else if constexpr (std::is_same_v<U, float>)
+	{
+		return evolving_type::kFloat;
+	}
+	else if constexpr (std::is_same_v<U, double>)
+	{
+		return evolving_type::kDouble;
+	}
+	else if constexpr (String<U>)
+	{
+		return evolving_type::kString;
+	}
+	else if constexpr (Optional<U>)
+	{
+		return evolving_type::Mix({evolving_type::kOptional,
+		                           EvolvingTypeOf<typename U::value_type>()});
+	}
+	else if constexpr (UniquePtr<U>)
+	{
+		// 仮想関数のない型を指すものは、optional と同じ形で書く。
+		using E = typename U::element_type;
+		if constexpr (IsPolymorphicTarget<E>())
+		{
+			return evolving_type::kPointer;
+		}
+		else
+		{
+			return evolving_type::Mix(
+			    {evolving_type::kOptional, EvolvingTypeOf<E>()});
+		}
+	}
+	else if constexpr (Variant<U>)
+	{
+		return evolving_type::kVariant;
+	}
+	else if constexpr (FixedArray<U>)
+	{
+		return evolving_type::Mix(
+		    {evolving_type::kSequence, EvolvingTypeOf<ArrayElement<U>>()});
+	}
+	else if constexpr (Container<U>)
+	{
+		return evolving_type::Mix(
+		    {evolving_type::kSequence, EvolvingTypeOf<ContainerElement<U>>()});
+	}
+	else if constexpr (TupleLike<U>)
+	{
+		return []<std::size_t... I>(std::index_sequence<I...>)
+		{
+			return evolving_type::Mix(
+			    {evolving_type::kTuple,
+			     EvolvingTypeOf<std::tuple_element_t<I, U>>()...});
+		}(std::make_index_sequence<std::tuple_size_v<U>>());
+	}
+	else
+	{
+		return evolving_type::kRecord;
+	}
+}
+
+// 名前の表の 1 行。
+struct EvolvingName
+{
+	std::string_view name;
+	std::uint32_t type = evolving_type::kNone;
+
+	friend bool operator==(const EvolvingName&, const EvolvingName&) = default;
+};
+
 // 書くときの名前の表。初めて出てきた順に添字を振る。
 // 名前の文字はコピーしないので、書き終わるまで残る文字列を渡す。
 class EvolvingNames
 {
 public:
-	std::uint32_t IndexOf(std::string_view name)
+	std::uint32_t IndexOf(std::string_view name, std::uint32_t type)
 	{
-		const auto [found, added] = indices_.try_emplace(
-		    name, static_cast<std::uint32_t>(names_.size()));
+		const auto [found, added] =
+		    indices_.try_emplace(EvolvingName{name, type},
+		                         static_cast<std::uint32_t>(names_.size()));
 		if (added)
 		{
-			names_.push_back(name);
+			names_.push_back(found->first);
 		}
 		return found->second;
 	}
@@ -102,16 +229,26 @@ public:
 	void WriteTo(ByteOutput& out) const
 	{
 		out.PutVarint(names_.size());
-		for (const std::string_view name : names_)
+		for (const EvolvingName& entry : names_)
 		{
-			out.PutVarint(name.size());
-			out.PutRaw(name.data(), name.size());
+			out.PutVarint(entry.name.size());
+			out.PutRaw(entry.name.data(), entry.name.size());
+			out.PutVarint(entry.type);
 		}
 	}
 
 private:
-	std::unordered_map<std::string_view, std::uint32_t> indices_;
-	std::vector<std::string_view> names_;
+	struct Hash
+	{
+		std::size_t operator()(const EvolvingName& entry) const noexcept
+		{
+			return std::hash<std::string_view>()(entry.name) ^
+			       (static_cast<std::size_t>(entry.type) * 0x9E3779B1u);
+		}
+	};
+
+	std::unordered_map<EvolvingName, std::uint32_t, Hash> indices_;
+	std::vector<EvolvingName> names_;
 };
 
 class EvolvingWriter;
@@ -148,10 +285,11 @@ public:
 	bool failed() const noexcept { return error_.has_value(); }
 	std::optional<Error>& error() noexcept { return error_; }
 
-	void Key(std::string_view name, WireType wire_type)
+	void Key(std::string_view name, std::uint32_t type, WireType wire_type)
 	{
-		out_.PutVarint((static_cast<std::uint64_t>(names_.IndexOf(name)) << 2) |
-		               static_cast<std::uint64_t>(wire_type));
+		out_.PutVarint(
+		    (static_cast<std::uint64_t>(names_.IndexOf(name, type)) << 2) |
+		    static_cast<std::uint64_t>(wire_type));
 	}
 
 	template <typename T>
@@ -260,14 +398,14 @@ private:
 	{
 		if constexpr (IsPolymorphicTarget<E>())
 		{
-			const bool found =
-			    WriteObject(object,
-			                [this](std::uint32_t, std::string_view name,
-			                       const auto& derived)
-			                {
-				                out_.PutVarint(names_.IndexOf(name));
-				                Value(derived);
-			                });
+			const bool found = WriteObject(
+			    object,
+			    [this](std::uint32_t, std::string_view name,
+			           const auto& derived)
+			    {
+				    out_.PutVarint(names_.IndexOf(name, evolving_type::kNone));
+				    Value(derived);
+			    });
 			if (!found)
 			{
 				error_ =
@@ -288,7 +426,7 @@ private:
 template <typename B, typename Self>
 void EvolvingRecordWriter::Base(std::string_view name, const Self& self)
 {
-	writer_.Key(name, WireType::kBytes);
+	writer_.Key(name, evolving_type::kNone, WireType::kBytes);
 	writer_.Value(static_cast<const B&>(self));
 }
 
@@ -299,7 +437,7 @@ void EvolvingRecordWriter::Field(std::string_view name, const V& value)
 	{
 		return;
 	}
-	writer_.Key(name, WireTypeOf<V>());
+	writer_.Key(name, EvolvingTypeOf<V>(), WireTypeOf<V>());
 	writer_.Value(value);
 	if (writer_.failed())
 	{
@@ -310,9 +448,9 @@ void EvolvingRecordWriter::Field(std::string_view name, const V& value)
 class EvolvingReader
 {
 public:
-	// bytes は名前の表のあとの値。names は表の名前。
+	// bytes は名前の表のあとの値。names は表の名前と型の印。
 	EvolvingReader(std::span<const std::byte> bytes,
-	               std::span<const std::string_view> names) noexcept
+	               std::span<const EvolvingName> names) noexcept
 	    : in_(bytes), names_(names)
 	{
 	}
@@ -462,7 +600,7 @@ private:
 
 	struct Entry
 	{
-		std::string_view name;
+		EvolvingName name;
 		WireType wire_type;
 		std::span<const std::byte> encoded;
 	};
@@ -497,8 +635,8 @@ private:
 	template <typename U>
 	void Payload(U& value);
 
-	// 表の添字を読んで、名前にする。
-	bool GetName(std::uint64_t index, std::string_view& name)
+	// 表の添字を読んで、名前と型の印にする。
+	bool GetName(std::uint64_t index, EvolvingName& name)
 	{
 		if (index >= names_.size())
 		{
@@ -510,7 +648,7 @@ private:
 	}
 
 	ByteInput in_;
-	std::span<const std::string_view> names_;
+	std::span<const EvolvingName> names_;
 	std::optional<Error> error_;
 };
 
@@ -527,7 +665,8 @@ public:
 	template <typename B, typename Self>
 	void Base(std::string_view name, Self& self)
 	{
-		if (const EvolvingReader::Entry* found = Find(name))
+		if (const EvolvingReader::Entry* found =
+		        Find({name, evolving_type::kNone}))
 		{
 			Decode(*found, static_cast<B&>(self));
 		}
@@ -540,7 +679,8 @@ public:
 		{
 			return;
 		}
-		const EvolvingReader::Entry* found = Find(name);
+		// 名前が同じでも型の印が違えば、別のメンバーとして飛ばす。
+		const EvolvingReader::Entry* found = Find({name, EvolvingTypeOf<V>()});
 		if (found == nullptr)
 		{
 			return;
@@ -556,7 +696,7 @@ public:
 
 private:
 	// 同じ名前が 2 つあれば、あとのものを使う。
-	const EvolvingReader::Entry* Find(std::string_view name) const
+	const EvolvingReader::Entry* Find(const EvolvingName& name) const
 	{
 		const EvolvingReader::Entry* found = nullptr;
 		for (const auto& entry : entries_)
@@ -618,11 +758,12 @@ void EvolvingReader::Payload(U& value)
 		if constexpr (IsPolymorphicTarget<E>())
 		{
 			std::uint64_t index;
-			std::string_view wanted;
-			if (!GetVarint(index) || !GetName(index, wanted))
+			EvolvingName entry;
+			if (!GetVarint(index) || !GetName(index, entry))
 			{
 				return;
 			}
+			const std::string_view wanted = entry.name;
 			const bool found = ReadObject(
 			    value,
 			    [&](std::uint32_t, std::string_view name)
@@ -744,10 +885,10 @@ std::optional<Error> WriteEvolving(std::vector<std::byte>& bytes,
 }
 
 // 名前の表を読む。names は bytes の中を指す。
-inline std::optional<Error> ReadEvolvingNames(
-    ByteInput& in, std::vector<std::string_view>& names)
+inline std::optional<Error> ReadEvolvingNames(ByteInput& in,
+                                              std::vector<EvolvingName>& names)
 {
-	// どの名前も長さの 1 バイト以上を使うので、残りのバイト数より多い数は
+	// どの行も長さと型の印で 2 バイト以上を使うので、残りのバイト数より多い数は
 	// 壊れたデータとして弾く。
 	std::uint64_t count;
 	if (!in.GetVarint(count))
@@ -772,8 +913,19 @@ inline std::optional<Error> ReadEvolvingNames(
 		{
 			return Error{ErrorCode::kBadLength, {}, {}};
 		}
-		names.emplace_back(reinterpret_cast<const char*>(raw.data()),
-		                   raw.size());
+		std::uint64_t type;
+		if (!in.GetVarint(type))
+		{
+			return Error{ErrorCode::kUnexpectedEnd, {}, {}};
+		}
+		if (type > std::numeric_limits<std::uint32_t>::max())
+		{
+			return Error{ErrorCode::kBadValue, {}, {}};
+		}
+		names.push_back(
+		    {std::string_view(reinterpret_cast<const char*>(raw.data()),
+		                      raw.size()),
+		     static_cast<std::uint32_t>(type)});
 	}
 	return std::nullopt;
 }
@@ -783,7 +935,7 @@ template <typename T>
 std::optional<Error> ReadEvolving(std::span<const std::byte> bytes, T& value)
 {
 	ByteInput in(bytes);
-	std::vector<std::string_view> names;
+	std::vector<EvolvingName> names;
 	if (auto error = ReadEvolvingNames(in, names); error.has_value())
 	{
 		return error;

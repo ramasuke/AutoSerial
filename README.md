@@ -277,6 +277,7 @@ Files:
 - `x.auto_serial.h` is written next to `x.h`. Include it where you call `Write` or `Read`. It can be rebuilt at any time, so you do not need to commit it.
 - `x.poly.auto_serial.h` is written to the same place, only when a type in `x.h` has derived classes. It holds the list of them and includes their headers.
 - `Evolving` and JSON tell members apart by name. A new member keeps its default value, and the data of a removed member is skipped. A renamed member counts as one member removed and one added. If you later add a member with the name of a removed one, it reads the value stored under that name in older data.
+- `Evolving` also looks at the type. A member whose type changed counts as one member removed and one added: the old value is not read, and it is not an error. Types that read the same value count as the same type. For example, integers differ only by signedness, so widening `int` to `std::int64_t` still reads the old value. The same holds for `std::vector<int>` and `std::array<int, 4>`, and for `std::optional<T>` and a `std::unique_ptr<T>` to a type without virtual functions. Classes and `std::variant` are not looked into. JSON does not look at the type, and a value that does not fit is `kTypeMismatch`.
 - Base classes are told apart by name too. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
 - `Evolving` data holds the names of members and types. `Evolving` data written by versions before 0.7 cannot be read. `auto_serial.lock` is no longer used, so you can delete it.
 - JSON puts each base class in its own object under the name of the base class, for example `{"Enemy":{"name":"Golem"},"hp_":42}`. A member of the derived class can have the same name as a member of the base class. In JSON written by versions before 0.5, the members of base classes cannot be read and keep their initial values.
@@ -422,7 +423,7 @@ A failed call returns an `Error` with `code`, `path` (where it happened, such as
 | `kUnexpectedEnd` | The data ends too early |
 | `kTrailingData` | Data is left after the value |
 | `kShapeMismatch` | `Fixed`: the type is not the same as when the data was written |
-| `kTypeMismatch` | `Evolving` and JSON: the data does not fit the type of the member |
+| `kTypeMismatch` | JSON: the data does not fit the type of the member. `Evolving`: broken data (the kind of the value does not fit the type of the member) |
 | `kBadLength` | A length or an element count is wrong |
 | `kBadValue` | The value does not fit the member (out of range, a `bool` that is not 0 or 1) |
 | `kUnknownType` | The type that a `std::unique_ptr` points to is not in the list of derived classes |

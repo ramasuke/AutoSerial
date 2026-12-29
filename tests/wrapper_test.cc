@@ -453,15 +453,15 @@ TEST(WrapperTest, LeavesTheValueAloneWhenReadingFails)
 	EXPECT_EQ(inside.error().path, "spot.y");
 	EXPECT_EQ(bag.spot, wrap::Spot(wrap::Position(7, 8)));
 
-	// 番号 1 に文字列を書いたデータは、int を包んだ型では読めない。
+	// length に文字列を書いたデータは、int を包んだ型から見ると別のメンバー
+	// なので、読まずに元の値を残す。
 	wrap::Texty texty;
 	texty.length = "long";
 	const auto bytes = auto_serial::Write(texty);
 	ASSERT_TRUE(bytes.has_value());
 	const auto evolving = auto_serial::ReadInto(*bytes, wrapped);
-	ASSERT_FALSE(evolving.has_value());
-	EXPECT_EQ(evolving.error().code, ErrorCode::kTypeMismatch);
-	EXPECT_EQ(evolving.error().path, "length");
+	ASSERT_TRUE(evolving.has_value())
+	    << auto_serial::ToString(evolving.error());
 	EXPECT_EQ(wrapped.length, Meter(-100));
 }
 
