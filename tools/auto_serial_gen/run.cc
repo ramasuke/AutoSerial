@@ -9,7 +9,6 @@
 #include "auto_serial_gen/generator.h"
 #include "auto_serial_gen/hierarchy.h"
 #include "auto_serial_gen/lexer.h"
-#include "auto_serial_gen/lock.h"
 #include "auto_serial_gen/preprocessor.h"
 
 namespace auto_serial_gen
@@ -118,34 +117,8 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 		return report();
 	}
 
-	// 2. lock を今の型に合わせる。印の付いた型が無ければ lock
-	// ファイルに触らない。
-	const bool has_types =
-	    std::ranges::any_of(parsed_headers, [](const ParsedHeader& header)
-	                        { return !header.types.empty(); });
+	// 2. 型どうしの継承を調べる。
 	const Hierarchy hierarchy(parsed_headers);
-	Lock lock;
-	if (has_types)
-	{
-		const fs::path& lock_path = options.lock_path();
-		if (!lock.Load(ReadFile(lock_path).value_or(""), lock_path.string(),
-		               diagnostics))
-		{
-			return report();
-		}
-		for (const auto& [path, types] : parsed_headers)
-		{
-			for (const RecordType& type : types)
-			{
-				lock.Update(type);
-			}
-		}
-		lock.NumberTypes(hierarchy.numbered());
-		if (diagnostics.HasErrors())
-		{
-			return report();
-		}
-	}
 
 	// 3. 書く。印をすべて外したヘッダーは、古い生成物を消す。
 	int written = 0;
@@ -167,9 +140,9 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 			continue;
 		}
 		fs::create_directories(directory, error);
-		write(output, GenerateHeader(path.filename().string(),
-		                             IncludePath(path, directory), types,
-		                             hierarchy, lock));
+		write(output,
+		      GenerateHeader(path.filename().string(),
+		                     IncludePath(path, directory), types, hierarchy));
 	}
 	// 派生クラスの一覧は、ほかのヘッダーの生成物を読むので、あとで書く。
 	for (const ParsedHeader& header : parsed_headers)
@@ -181,17 +154,13 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 		const std::string content = GeneratePolyHeader(
 		    header.path.filename().string(),
 		    PolyIncludes(header, hierarchy, options, directory), header.types,
-		    hierarchy, lock);
+		    hierarchy);
 		if (content.empty())
 		{
 			RemoveGenerated(output);
 			continue;
 		}
 		write(output, content);
-	}
-	if (has_types)
-	{
-		WriteIfChanged(options.lock_path(), lock.Serialize(), diagnostics);
 	}
 	if (diagnostics.HasErrors())
 	{

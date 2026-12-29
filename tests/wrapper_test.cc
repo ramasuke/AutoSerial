@@ -201,8 +201,8 @@ struct auto_serial::Fields<wrap::Position>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.Field(1, "x", self.x);
-		visitor.Field(2, "y", self.y);
+		visitor.Field("x", self.x);
+		visitor.Field("y", self.y);
 		visitor.Done();
 	}
 };
@@ -214,10 +214,10 @@ struct auto_serial::Fields<wrap::Position>
 		template <typename Visitor, typename Self>                  \
 		static constexpr void Visit(Visitor&& visitor, Self&& self) \
 		{                                                           \
-			visitor.Field(1, "length", self.length);                \
-			visitor.Field(2, "speed", self.speed);                  \
-			visitor.Field(3, "name", self.name);                    \
-			visitor.Field(4, "lengths", self.lengths);              \
+			visitor.Field("length", self.length);                \
+			visitor.Field("speed", self.speed);                  \
+			visitor.Field("name", self.name);                    \
+			visitor.Field("lengths", self.lengths);              \
 			visitor.Done();                                         \
 		}                                                           \
 	};
@@ -231,7 +231,7 @@ struct auto_serial::Fields<wrap::Texty>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.Field(1, "length", self.length);
+		visitor.Field("length", self.length);
 		visitor.Done();
 	}
 };
@@ -242,10 +242,10 @@ struct auto_serial::Fields<wrap::Bag>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.Field(1, "list", self.list);
-		visitor.Field(2, "maybe", self.maybe);
-		visitor.Field(3, "table", self.table);
-		visitor.Field(4, "spot", self.spot);
+		visitor.Field("list", self.list);
+		visitor.Field("maybe", self.maybe);
+		visitor.Field("table", self.table);
+		visitor.Field("spot", self.spot);
 		visitor.Done();
 	}
 };

@@ -11,10 +11,9 @@ set(generated_dir ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_custom_command(
 	OUTPUT ${generated_dir}/game.auto_serial.h
 	COMMAND auto_serial_gen
-		--lock ${CMAKE_CURRENT_SOURCE_DIR}/auto_serial.lock
 		--output-dir ${generated_dir}
 		${CMAKE_CURRENT_SOURCE_DIR}/game.h
-	DEPENDS auto_serial_gen game.h auto_serial.lock
+	DEPENDS auto_serial_gen game.h
 	VERBATIM)
 
 # 派生クラスが別のヘッダーにある型。
@@ -25,11 +24,10 @@ add_custom_command(
 		${generated_dir}/monster.auto_serial.h
 		${generated_dir}/monster.poly.auto_serial.h
 	COMMAND auto_serial_gen
-		--lock ${CMAKE_CURRENT_SOURCE_DIR}/actor.lock
 		--output-dir ${generated_dir}
 		${CMAKE_CURRENT_SOURCE_DIR}/actor.h
 		${CMAKE_CURRENT_SOURCE_DIR}/monster.h
-	DEPENDS auto_serial_gen actor.h monster.h actor.lock
+	DEPENDS auto_serial_gen actor.h monster.h
 	VERBATIM)
 
 add_executable(auto_serial_tests
@@ -51,7 +49,6 @@ add_executable(auto_serial_gen_tests
 	gen/parser_test.cc
 	gen/generator_test.cc
 	gen/hierarchy_test.cc
-	gen/lock_test.cc
 	gen/options_test.cc
 	gen/files_test.cc)
 target_link_libraries(auto_serial_gen_tests PRIVATE auto_serial_gen_lib GTest::gtest_main)

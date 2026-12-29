@@ -199,15 +199,44 @@ std::vector<std::byte> Bytes(std::initializer_list<int> values)
 	return bytes;
 }
 
-TEST(PointerFormatTest, EvolvingWritesTheTypeNumberThenTheValue)
+// 名前の表を先頭に付けたデータ。
+std::vector<std::byte> WithNames(std::initializer_list<std::string_view> names,
+                                 std::initializer_list<int> value)
+{
+	std::vector<std::byte> bytes{static_cast<std::byte>(names.size())};
+	for (const std::string_view name : names)
+	{
+		bytes.push_back(static_cast<std::byte>(name.size()));
+		for (const char c : name)
+		{
+			bytes.push_back(static_cast<std::byte>(c));
+		}
+	}
+	const std::vector<std::byte> rest = Bytes(value);
+	bytes.insert(bytes.end(), rest.begin(), rest.end());
+	return bytes;
+}
+
+TEST(PointerFormatTest, EvolvingWritesTheTypeNameThenTheValue)
 {
 	const std::unique_ptr<Camera> camera = std::make_unique<Camera>();
-	const auto id = static_cast<int>(auto_serial::Fields<Camera>::kTypeId);
-	// 全体の長さ、型の番号、中身の長さ、zoom の番号と種類、1.0f。
+	// 全体の長さ、型の名前の添字、中身の長さ、zoom の添字と種類、1.0f。
 	EXPECT_EQ(auto_serial::Write(camera).value(),
-	          Bytes({7, id, 5, (1 << 2) | 1, 0, 0, 0x80, 0x3F}));
+	          WithNames({"actors::Camera", "zoom"},
+	                    {7, 0, 5, (1 << 2) | 1, 0, 0, 0x80, 0x3F}));
 	EXPECT_EQ(auto_serial::Write(std::unique_ptr<Camera>()).value(),
-	          Bytes({0}));
+	          WithNames({}, {0}));
+}
+
+// 固定の形式は、派生クラスの一覧の中で何番目の型かを書く。
+TEST(PointerFormatTest, FixedWritesThePositionInTheList)
+{
+	const std::unique_ptr<Weapon> weapon = std::make_unique<Sword>();
+	const auto bytes = auto_serial::Write<Fixed>(weapon).value();
+	// 形のハッシュ (8 バイト)、有無、順番 (Weapon が 0、Sword が 1)。
+	ASSERT_GT(bytes.size(), 10u);
+	EXPECT_EQ(bytes[8], std::byte{1});
+	EXPECT_EQ(bytes[9], std::byte{1});
 }
 
 TEST(PointerFormatTest, JsonWritesTheTypeName)
@@ -218,7 +247,7 @@ TEST(PointerFormatTest, JsonWritesTheTypeName)
 	    R"({"type":"actors::Sword","value":{"Weapon":{"level":1},"edge":0}})");
 }
 
-// 基底を変えても、型の番号は同じなので読める。
+// 基底を変えても、型の名前は同じなので読める。
 TEST(PointerFormatTest, ReadsAPointerToADerivedClassThroughTheBase)
 {
 	const std::unique_ptr<Monster> monster = std::make_unique<Monster>(8);
@@ -234,18 +263,23 @@ TEST(PointerFormatTest, ReadsAPointerToADerivedClassThroughTheBase)
 
 TEST(PointerFormatTest, RejectsUnknownTypes)
 {
-	const auto binary =
-	    auto_serial::Read<std::unique_ptr<Actor>>(Bytes({2, 99, 0}));
+	const auto binary = auto_serial::Read<std::unique_ptr<Actor>>(
+	    WithNames({"actors::Nobody"}, {2, 0, 0}));
 	ASSERT_FALSE(binary.has_value());
 	EXPECT_EQ(binary.error().code, ErrorCode::kUnknownType);
-	EXPECT_EQ(binary.error().detail, "99");
+	EXPECT_EQ(binary.error().detail, "actors::Nobody");
 
 	// 抽象クラスは作れない。
-	const auto id = static_cast<int>(auto_serial::Fields<Weapon>::kTypeId);
-	const auto abstract =
-	    auto_serial::Read<std::unique_ptr<Weapon>>(Bytes({2, id, 0}));
+	const auto abstract = auto_serial::Read<std::unique_ptr<Weapon>>(
+	    WithNames({"actors::Weapon"}, {2, 0, 0}));
 	ASSERT_FALSE(abstract.has_value());
 	EXPECT_EQ(abstract.error().code, ErrorCode::kUnknownType);
+
+	// 型の名前の添字が、表の外にある。
+	const auto outside =
+	    auto_serial::Read<std::unique_ptr<Actor>>(WithNames({}, {2, 5, 0}));
+	ASSERT_FALSE(outside.has_value());
+	EXPECT_EQ(outside.error().code, ErrorCode::kBadValue);
 
 	const auto json = auto_serial::FromJson<World>(
 	    R"({"actors":[{"type":"actors::Nobody","value":{}}]})");
@@ -257,7 +291,8 @@ TEST(PointerFormatTest, RejectsUnknownTypes)
 
 TEST(PointerFormatTest, RejectsBrokenData)
 {
-	const auto cut = auto_serial::Read<std::unique_ptr<Camera>>(Bytes({9, 1}));
+	const auto cut =
+	    auto_serial::Read<std::unique_ptr<Camera>>(WithNames({}, {9, 1}));
 	ASSERT_FALSE(cut.has_value());
 	EXPECT_EQ(cut.error().code, ErrorCode::kBadLength);
 

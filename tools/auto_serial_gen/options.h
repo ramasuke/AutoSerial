@@ -19,14 +19,11 @@ public:
 	// inputs が空なら nullopt。
 	static std::optional<Options> Create(
 	    std::vector<std::filesystem::path> inputs,
-	    std::optional<std::filesystem::path> lock,
 	    std::optional<std::filesystem::path> output_directory,
 	    std::set<std::string> ignored_macros);
 
 	// ファイルかフォルダ。フォルダは中のヘッダーを全部読む。
 	const std::vector<std::filesystem::path>& inputs() const { return inputs_; }
-	// 省略されていれば、今のフォルダの auto_serial.lock。
-	const std::filesystem::path& lock_path() const { return lock_path_; }
 	// --output-dir があればそこ、なければ header の隣。どちらも絶対パス。
 	std::filesystem::path OutputDirectoryFor(
 	    const std::filesystem::path& header, std::error_code& error) const;
@@ -40,14 +37,12 @@ public:
 
 private:
 	Options(std::vector<std::filesystem::path> inputs,
-	        std::filesystem::path lock_path,
 	        std::optional<std::filesystem::path> output_directory,
 	        std::set<std::string> ignored_macros);
 
 	// const にしないのはコピー・ムーブ代入を残すため。setter
 	// を置かないので変わらない。
 	std::vector<std::filesystem::path> inputs_;
-	std::filesystem::path lock_path_;
 	std::optional<std::filesystem::path> output_directory_;
 	std::set<std::string> ignored_macros_;
 };

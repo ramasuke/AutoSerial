@@ -3,7 +3,6 @@ set(auto_serial_gen_sources
 	auto_serial_gen/generator.cc
 	auto_serial_gen/hierarchy.cc
 	auto_serial_gen/lexer.cc
-	auto_serial_gen/lock.cc
 	auto_serial_gen/options.cc
 	auto_serial_gen/parser.cc
 	auto_serial_gen/preprocessor.cc

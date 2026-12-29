@@ -1,4 +1,4 @@
-# リンクの行だけを書いたプロジェクトを、生成物も lock もない状態から
+# リンクの行だけを書いたプロジェクトを、生成物のない状態から
 # 構成・ビルド・実行する。
 #   -DMODE=fetch|find -DREPO -DSAMPLE -DWORK -DGENERATOR -DCOMPILER -DFLAGS
 cmake_minimum_required(VERSION 3.20)
@@ -42,7 +42,7 @@ endif()
 run(configure "${CMAKE_COMMAND}" -S "${project}" -B "${project}/build"
 	${configure_options})
 run(build "${CMAKE_COMMAND}" --build "${project}/build")
-foreach(file boss.auto_serial.h auto_serial.lock)
+foreach(file boss.auto_serial.h)
 	if(NOT EXISTS "${project}/${file}")
 		message(FATAL_ERROR "${file} was not generated")
 	endif()

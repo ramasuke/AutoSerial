@@ -4,8 +4,9 @@
 
 // std::unique_ptr<T> の指す先を、実際の型 (派生クラス) で読み書きする。
 //
-// T に仮想関数があれば、型の番号か名前を付けて書く。番号と名前は生成ツールが
-// Fields<T> に、派生クラスの一覧は x.poly.auto_serial.h の Derived<T> に書く。
+// T に仮想関数があれば、型の名前 (固定の形式では一覧の中の順番) を付けて
+// 書く。名前は生成ツールが Fields<T> に、派生クラスの一覧は
+// x.poly.auto_serial.h の Derived<T> に書く。
 // T に仮想関数がなければ、T のまま書く (std::optional と同じ形)。
 
 #include <cstdint>
@@ -21,19 +22,19 @@
 namespace auto_serial::internal
 {
 
-// 生成ツールが型の番号を振った型。
+// 生成ツールが型の名前を書いた型。
 template <typename T>
-concept Numbered = requires { Fields<T>::kTypeId; };
+concept Named = requires { Fields<T>::kTypeName; };
 
 template <typename T>
 concept HasDerivedList = requires { sizeof(Derived<T>); };
 
-// 指す先に、型の番号か名前を付けて書くか。
+// 指す先に、型の名前か順番を付けて書くか。
 // 派生クラスを正しく書けない組み合わせは、ここでコンパイルを止める。
 template <typename T>
 constexpr bool IsPolymorphicTarget()
 {
-	if constexpr (Numbered<T>)
+	if constexpr (Named<T>)
 	{
 		static_assert(
 		    !Fields<T>::kHasDerived || std::has_virtual_destructor_v<T>,
@@ -50,13 +51,13 @@ constexpr bool IsPolymorphicTarget()
 		static_assert(
 		    !std::is_polymorphic_v<T>,
 		    "auto_serial: std::unique_ptr to a class with virtual functions "
-		    "needs a type number. Mark the class with AUTO_SERIAL_CLASS and "
+		    "needs a type name. Mark the class with AUTO_SERIAL_CLASS and "
 		    "include its .auto_serial.h. Class templates are not supported.");
 	}
 	return std::is_polymorphic_v<T>;
 }
 
-// T と、その派生クラスの全部について visitor.Type<D>(番号, 名前) を呼ぶ。
+// T と、その派生クラスの全部について visitor.Type<D>(名前) を呼ぶ。
 template <typename T, typename Visitor>
 void VisitTypes(Visitor& visitor)
 {
@@ -64,9 +65,9 @@ void VisitTypes(Visitor& visitor)
 	{
 		Derived<T>::Visit(visitor);
 	}
-	else if constexpr (Numbered<T>)
+	else if constexpr (Named<T>)
 	{
-		visitor.template Type<T>(Fields<T>::kTypeId, Fields<T>::kTypeName);
+		visitor.template Type<T>(Fields<T>::kTypeName);
 	}
 }
 
@@ -87,15 +88,16 @@ public:
 	bool found() const noexcept { return found_; }
 
 	template <typename D>
-	void Type(std::uint32_t id, std::string_view name)
+	void Type(std::string_view name)
 	{
+		const std::uint32_t index = next_index_++;
 		if constexpr (kCreatable<D, T>)
 		{
 			if (!found_ && typeid(object_) == typeid(D))
 			{
 				found_ = true;
 				// 仮想継承では static_cast で下りられない。
-				write_(id, name, *dynamic_cast<const D*>(&object_));
+				write_(index, name, *dynamic_cast<const D*>(&object_));
 			}
 		}
 	}
@@ -103,10 +105,12 @@ public:
 private:
 	const T& object_;
 	Write& write_;
+	std::uint32_t next_index_ = 0;
 	bool found_ = false;
 };
 
-// object の実際の型を探し、write(番号, 名前, 派生クラスの参照) を呼ぶ。
+// object の実際の型を探し、write(順番, 名前, 派生クラスの参照) を呼ぶ。
+// 順番は一覧の中で何番目か (0 から)。作れない型も数える。
 // 一覧にない型なら false。
 template <typename T, typename Write>
 bool WriteObject(const T& object, Write write)
@@ -128,11 +132,12 @@ public:
 	bool found() const noexcept { return found_; }
 
 	template <typename D>
-	void Type(std::uint32_t id, std::string_view name)
+	void Type(std::string_view name)
 	{
+		const std::uint32_t index = next_index_++;
 		if constexpr (kCreatable<D, T>)
 		{
-			if (!found_ && match_(id, name))
+			if (!found_ && match_(index, name))
 			{
 				found_ = true;
 				std::unique_ptr<D> object(new D(Make<D>()));
@@ -146,10 +151,11 @@ private:
 	std::unique_ptr<T>& result_;
 	Match& match_;
 	Read& read_;
+	std::uint32_t next_index_ = 0;
 	bool found_ = false;
 };
 
-// match(番号, 名前) が true の型を作り、read(派生クラスの参照) で中身を読んで
+// match(順番, 名前) が true の型を作り、read(派生クラスの参照) で中身を読んで
 // result に入れる。一覧にない型なら false。
 template <typename T, typename Match, typename Read>
 bool ReadObject(std::unique_ptr<T>& result, Match match, Read read)

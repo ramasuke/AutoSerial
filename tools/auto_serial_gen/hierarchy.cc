@@ -97,7 +97,7 @@ Hierarchy::Hierarchy(const std::vector<ParsedHeader>& headers)
 			if (!type.is_template() &&
 			    (!type.bases.empty() || type.declares_virtual))
 			{
-				numbered_.insert(name);
+				named_.insert(name);
 			}
 		}
 	}
@@ -128,7 +128,7 @@ Hierarchy::Hierarchy(const std::vector<ParsedHeader>& headers)
 			{
 				derived_[ancestor].push_back(
 				    {.name = name, .header = *node.header});
-				numbered_.insert(ancestor);
+				named_.insert(ancestor);
 			}
 		}
 	}

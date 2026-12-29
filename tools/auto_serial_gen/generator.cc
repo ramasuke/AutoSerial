@@ -72,34 +72,30 @@ void WriteBaseAliases(std::string& out, const RecordType& type)
 	out += "}  // namespace " + BaseNamespace(type) + "\n\n";
 }
 
-// std::unique_ptr で使う、型の番号と名前。継承に関わらない型には書かない。
+// std::unique_ptr で使う、型の名前。継承に関わらない型には書かない。
 void WriteTypeConstants(std::string& out,
                         const RecordType& type,
-                        const Hierarchy& hierarchy,
-                        const Lock& lock)
+                        const Hierarchy& hierarchy)
 {
 	const std::string name = type.QualifiedName();
-	if (!hierarchy.numbered().contains(name))
+	if (!hierarchy.named().contains(name))
 	{
 		return;
 	}
-	out += "\tstatic constexpr std::uint32_t kTypeId = " +
-	       std::to_string(lock.TypeIdOf(name).value_or(0)) + ";\n";
-	out += "\tstatic constexpr std::string_view kTypeName = \"" + name +
-	       "\";\n";
+	out +=
+	    "\tstatic constexpr std::string_view kTypeName = \"" + name + "\";\n";
 	out += std::string("\tstatic constexpr bool kHasDerived = ") +
 	       (hierarchy.DerivedOf(name).empty() ? "false" : "true") + ";\n\n";
 }
 
 void WriteFields(std::string& out,
                  const RecordType& type,
-                 const Hierarchy& hierarchy,
-                 const Lock& lock)
+                 const Hierarchy& hierarchy)
 {
 	out += type.is_template() ? "template <" + type.template_parameters + ">\n"
 	                          : "template <>\n";
 	out += "struct auto_serial::Fields<" + TypeName(type) + ">\n{\n";
-	WriteTypeConstants(out, type, hierarchy, lock);
+	WriteTypeConstants(out, type, hierarchy);
 	out += "\ttemplate <typename Visitor, typename Self>\n";
 	out +=
 	    "\tstatic constexpr void Visit(Visitor&& visitor, Self&& self)\n\t{\n";
@@ -110,10 +106,7 @@ void WriteFields(std::string& out,
 		{
 			alias += '<' + type.template_arguments + '>';
 		}
-		const std::string id = std::to_string(
-		    lock.IdOf(type.QualifiedName(), Lock::BaseKey(type.bases[k]))
-		        .value_or(0));
-		out += "\t\tvisitor.template Base<" + alias + ">(" + id + ", \"" +
+		out += "\t\tvisitor.template Base<" + alias + ">(\"" +
 		       BaseName(type.bases[k]) + "\", self);\n";
 	}
 	for (const Entry& entry : type.entries)
@@ -128,23 +121,15 @@ void WriteFields(std::string& out,
 		{
 			continue;
 		}
-		const std::string id =
-		    std::to_string(
-		        lock.IdOf(type.QualifiedName(), field.name).value_or(0)) +
-		    ", ";
-		out += "\t\tvisitor.Field(" + id + '"' + field.name + "\", self." +
-		       field.name + ");\n";
+		out += "\t\tvisitor.Field(\"" + field.name + "\", self." + field.name +
+		       ");\n";
 	}
 	out += "\t\tvisitor.Done();\n\t}\n};\n";
 }
 
-void WriteDerivedType(std::string& out,
-                      const std::string& name,
-                      const Lock& lock)
+void WriteDerivedType(std::string& out, const std::string& name)
 {
-	out += "\t\tvisitor.template Type<" + name + ">(" +
-	       std::to_string(lock.TypeIdOf(name).value_or(0)) + ", \"" + name +
-	       "\");\n";
+	out += "\t\tvisitor.template Type<" + name + ">(\"" + name + "\");\n";
 }
 
 }  // namespace
@@ -172,8 +157,7 @@ bool IsGeneratedContent(std::string_view content)
 std::string GenerateHeader(const std::string& source_name,
                            const std::string& include_path,
                            const std::vector<RecordType>& types,
-                           const Hierarchy& hierarchy,
-                           const Lock& lock)
+                           const Hierarchy& hierarchy)
 {
 	std::string out = std::string(kGeneratedMarker) + " from " + source_name +
 	                  ". Do not edit.\n#pragma once\n\n"
@@ -183,7 +167,7 @@ std::string GenerateHeader(const std::string& source_name,
 	for (std::size_t k = 0; k < types.size(); ++k)
 	{
 		WriteBaseAliases(out, types[k]);
-		WriteFields(out, types[k], hierarchy, lock);
+		WriteFields(out, types[k], hierarchy);
 		if (k + 1 < types.size())
 		{
 			out += '\n';
@@ -195,8 +179,7 @@ std::string GenerateHeader(const std::string& source_name,
 std::string GeneratePolyHeader(const std::string& source_name,
                                const std::vector<std::string>& include_paths,
                                const std::vector<RecordType>& types,
-                               const Hierarchy& hierarchy,
-                               const Lock& lock)
+                               const Hierarchy& hierarchy)
 {
 	std::string lists;
 	// #if で定義を分けた型は、同じ名前で 2 つ以上ある。
@@ -212,10 +195,10 @@ std::string GeneratePolyHeader(const std::string& source_name,
 		lists += "\ntemplate <>\nstruct auto_serial::Derived<" + name +
 		         ">\n{\n\ttemplate <typename Visitor>\n"
 		         "\tstatic constexpr void Visit(Visitor&& visitor)\n\t{\n";
-		WriteDerivedType(lists, name, lock);
+		WriteDerivedType(lists, name);
 		for (const auto& [derived_name, header] : derived)
 		{
-			WriteDerivedType(lists, derived_name, lock);
+			WriteDerivedType(lists, derived_name);
 		}
 		lists += "\t}\n};\n";
 	}

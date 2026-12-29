@@ -30,7 +30,7 @@ struct Fixed
 {
 };
 
-// メンバーごとに番号を付ける。メンバーを足し引きしても読める。
+// メンバーごとに名前を付ける。メンバーを足し引きしても読める。
 struct Evolving
 {
 };
@@ -51,9 +51,7 @@ Expected<std::vector<std::byte>> Write(const T& value)
 	{
 		static_assert(std::is_same_v<Format, Evolving>,
 		              "auto_serial: Format must be Fixed or Evolving.");
-		internal::EvolvingWriter writer(bytes);
-		writer.Value(value);
-		error = std::move(writer.error());
+		error = internal::WriteEvolving(bytes, value);
 	}
 	if (error.has_value())
 	{
@@ -90,13 +88,7 @@ Expected<void> ReadInto(std::span<const std::byte> bytes, T& value)
 	{
 		static_assert(std::is_same_v<Format, Evolving>,
 		              "auto_serial: Format must be Fixed or Evolving.");
-		internal::EvolvingReader reader(bytes);
-		reader.Value(value);
-		if (!reader.failed() && !reader.AtEnd())
-		{
-			reader.Fail(ErrorCode::kTrailingData);
-		}
-		error = std::move(reader.error());
+		error = internal::ReadEvolving(bytes, value);
 	}
 	if (error.has_value())
 	{

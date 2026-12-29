@@ -22,21 +22,12 @@ std::optional<Options> Parse(std::initializer_list<const char*> arguments,
 
 TEST(OptionsTest, RejectsNoInputs)
 {
-	EXPECT_FALSE(Options::Create({}, std::nullopt, std::nullopt, {}));
-}
-
-TEST(OptionsTest, LockDefaultsToCurrentFolder)
-{
-	const auto options =
-	    Options::Create({"a.h"}, std::nullopt, std::nullopt, {});
-	ASSERT_TRUE(options);
-	EXPECT_EQ(options->lock_path(), fs::path("auto_serial.lock"));
+	EXPECT_FALSE(Options::Create({}, std::nullopt, {}));
 }
 
 TEST(OptionsTest, OutputDirectoryIsNextToHeaderWhenOmitted)
 {
-	const auto options =
-	    Options::Create({"a.h"}, std::nullopt, std::nullopt, {});
+	const auto options = Options::Create({"a.h"}, std::nullopt, {});
 	ASSERT_TRUE(options);
 	std::error_code error;
 	EXPECT_EQ(options->OutputDirectoryFor("sub/a.h", error),
@@ -46,8 +37,7 @@ TEST(OptionsTest, OutputDirectoryIsNextToHeaderWhenOmitted)
 
 TEST(OptionsTest, OutputDirectoryIsTheGivenOne)
 {
-	const auto options =
-	    Options::Create({"a.h"}, std::nullopt, fs::path("out"), {});
+	const auto options = Options::Create({"a.h"}, fs::path("out"), {});
 	ASSERT_TRUE(options);
 	std::error_code error;
 	EXPECT_EQ(options->OutputDirectoryFor("sub/a.h", error),
@@ -58,11 +48,9 @@ TEST(OptionsTest, OutputDirectoryIsTheGivenOne)
 TEST(ParseArgumentsTest, ReadsEveryOption)
 {
 	std::ostringstream err;
-	const auto options = Parse({"--lock", "x.lock", "--output-dir", "out",
-	                            "--ignore-macro", "API", "a.h", "b"},
-	                           err);
-	EXPECT_EQ(options, Options::Create({"a.h", "b"}, fs::path("x.lock"),
-	                                   fs::path("out"), {"API"}));
+	const auto options = Parse(
+	    {"--output-dir", "out", "--ignore-macro", "API", "a.h", "b"}, err);
+	EXPECT_EQ(options, Options::Create({"a.h", "b"}, fs::path("out"), {"API"}));
 	EXPECT_EQ(err.str(), "");
 }
 
@@ -71,14 +59,14 @@ TEST(ParseArgumentsTest, ReadsArgumentsFromResponseFile)
 	const fs::path file = fs::temp_directory_path() / "auto_serial_gen.rsp";
 	{
 		std::ofstream out(file, std::ios::binary);
-		out << "\xEF\xBB\xBF--lock\r\nx y.lock\r\n\r\n\xE5\xBC\xBE/a.h\n";
+		out << "\xEF\xBB\xBF--output-dir\r\nx y\r\n\r\n\xE5\xBC\xBE/a.h\n";
 	}
 	std::ostringstream err;
 	const std::string argument = "@" + file.string();
 	const auto options = Parse({argument.c_str()}, err);
 	fs::remove(file);
-	EXPECT_EQ(options, Options::Create({fs::path(u8"\u5F3E/a.h")},
-	                                   fs::path("x y.lock"), std::nullopt, {}));
+	EXPECT_EQ(options,
+	          Options::Create({fs::path(u8"\u5F3E/a.h")}, fs::path("x y"), {}));
 	EXPECT_EQ(err.str(), "");
 }
 
@@ -92,7 +80,7 @@ TEST(ParseArgumentsTest, RejectsMissingResponseFile)
 TEST(ParseArgumentsTest, RejectsNoInputs)
 {
 	std::ostringstream err;
-	EXPECT_FALSE(Parse({"--lock", "x.lock"}, err));
+	EXPECT_FALSE(Parse({"--output-dir", "out"}, err));
 	EXPECT_NE(err.str(), "");
 }
 

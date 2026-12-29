@@ -12,12 +12,17 @@
 //   bytes    長さ (varint) のあとに中身。それ以外の全部
 // bytes の中身は、文字列はそのまま、入れ物・配列・pair・tuple は要素の値を
 // 並べたもの、optional と unique_ptr は空なら何もなし、variant は添字
-// (varint) と値。仮想関数のある型を指す unique_ptr は、型の番号 (varint) と値。
-// 型は「番号と種類 (varint で (番号 << 2) | 種類)」と値の組を並べたもの。
-// 基底クラスにもメンバーと同じ並びの番号が付く。
+// (varint) と値。
 //
-// 読むとき、知らない番号は種類から長さが分かるので飛ばし、データにない
-// 番号のメンバーは初期値のままにする。
+// データの先頭に、出てくる名前の表を 1 つ置く。名前の数 (varint) のあとに、
+// 長さ (varint) と文字を、初めて出てきた順に並べる。そのあとに値が続く。
+// 型は「名前と種類 (varint で (表の添字 << 2) | 種類)」と値の組を並べたもの。
+// 名前はメンバーの名前で、基底クラスはその名前。仮想関数のある型を指す
+// unique_ptr は、型の名前の添字 (varint) と値。
+//
+// 読むとき、知らない名前は種類から長さが分かるので飛ばし、データにない
+// 名前のメンバーは初期値のままにする。メンバーは名前だけで見分けるので、
+// 名前を変えたメンバーは別のメンバーになる。
 
 #include <bit>
 #include <cstddef>
@@ -30,6 +35,7 @@
 #include <string_view>
 #include <type_traits>
 #include <typeinfo>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -77,6 +83,37 @@ constexpr WireType WireTypeOf() noexcept
 	}
 }
 
+// 書くときの名前の表。初めて出てきた順に添字を振る。
+// 名前の文字はコピーしないので、書き終わるまで残る文字列を渡す。
+class EvolvingNames
+{
+public:
+	std::uint32_t IndexOf(std::string_view name)
+	{
+		const auto [found, added] = indices_.try_emplace(
+		    name, static_cast<std::uint32_t>(names_.size()));
+		if (added)
+		{
+			names_.push_back(name);
+		}
+		return found->second;
+	}
+
+	void WriteTo(ByteOutput& out) const
+	{
+		out.PutVarint(names_.size());
+		for (const std::string_view name : names_)
+		{
+			out.PutVarint(name.size());
+			out.PutRaw(name.data(), name.size());
+		}
+	}
+
+private:
+	std::unordered_map<std::string_view, std::uint32_t> indices_;
+	std::vector<std::string_view> names_;
+};
+
 class EvolvingWriter;
 
 class EvolvingRecordWriter
@@ -88,10 +125,10 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t id, std::string_view, const Self& self);
+	void Base(std::string_view name, const Self& self);
 
 	template <typename V>
-	void Field(std::uint32_t id, std::string_view name, const V& value);
+	void Field(std::string_view name, const V& value);
 
 	void Done() {}
 
@@ -102,17 +139,18 @@ private:
 class EvolvingWriter
 {
 public:
-	explicit EvolvingWriter(std::vector<std::byte>& bytes) noexcept
-	    : out_(bytes)
+	// bytes には値だけを書く。名前の表は names に貯める。
+	EvolvingWriter(std::vector<std::byte>& bytes, EvolvingNames& names) noexcept
+	    : out_(bytes), names_(names)
 	{
 	}
 
 	bool failed() const noexcept { return error_.has_value(); }
 	std::optional<Error>& error() noexcept { return error_; }
 
-	void Key(std::uint32_t id, WireType wire_type)
+	void Key(std::string_view name, WireType wire_type)
 	{
-		out_.PutVarint((static_cast<std::uint64_t>(id) << 2) |
+		out_.PutVarint((static_cast<std::uint64_t>(names_.IndexOf(name)) << 2) |
 		               static_cast<std::uint64_t>(wire_type));
 	}
 
@@ -222,13 +260,14 @@ private:
 	{
 		if constexpr (IsPolymorphicTarget<E>())
 		{
-			const bool found = WriteObject(
-			    object,
-			    [this](std::uint32_t id, std::string_view, const auto& derived)
-			    {
-				    out_.PutVarint(id);
-				    Value(derived);
-			    });
+			const bool found =
+			    WriteObject(object,
+			                [this](std::uint32_t, std::string_view name,
+			                       const auto& derived)
+			                {
+				                out_.PutVarint(names_.IndexOf(name));
+				                Value(derived);
+			                });
 			if (!found)
 			{
 				error_ =
@@ -242,28 +281,25 @@ private:
 	}
 
 	ByteOutput out_;
+	EvolvingNames& names_;
 	std::optional<Error> error_;
 };
 
 template <typename B, typename Self>
-void EvolvingRecordWriter::Base(std::uint32_t id,
-                                std::string_view,
-                                const Self& self)
+void EvolvingRecordWriter::Base(std::string_view name, const Self& self)
 {
-	writer_.Key(id, WireType::kBytes);
+	writer_.Key(name, WireType::kBytes);
 	writer_.Value(static_cast<const B&>(self));
 }
 
 template <typename V>
-void EvolvingRecordWriter::Field(std::uint32_t id,
-                                 std::string_view name,
-                                 const V& value)
+void EvolvingRecordWriter::Field(std::string_view name, const V& value)
 {
 	if (writer_.failed())
 	{
 		return;
 	}
-	writer_.Key(id, WireTypeOf<V>());
+	writer_.Key(name, WireTypeOf<V>());
 	writer_.Value(value);
 	if (writer_.failed())
 	{
@@ -274,8 +310,10 @@ void EvolvingRecordWriter::Field(std::uint32_t id,
 class EvolvingReader
 {
 public:
-	explicit EvolvingReader(std::span<const std::byte> bytes) noexcept
-	    : in_(bytes)
+	// bytes は名前の表のあとの値。names は表の名前。
+	EvolvingReader(std::span<const std::byte> bytes,
+	               std::span<const std::string_view> names) noexcept
+	    : in_(bytes), names_(names)
 	{
 	}
 
@@ -376,7 +414,7 @@ public:
 			{
 				return;
 			}
-			EvolvingReader inner(payload);
+			EvolvingReader inner(payload, names_);
 			inner.Payload(value);
 			if (!inner.failed() && !inner.AtEnd())
 			{
@@ -424,7 +462,7 @@ private:
 
 	struct Entry
 	{
-		std::uint32_t id;
+		std::string_view name;
 		WireType wire_type;
 		std::span<const std::byte> encoded;
 	};
@@ -459,7 +497,20 @@ private:
 	template <typename U>
 	void Payload(U& value);
 
+	// 表の添字を読んで、名前にする。
+	bool GetName(std::uint64_t index, std::string_view& name)
+	{
+		if (index >= names_.size())
+		{
+			Fail(ErrorCode::kBadValue);
+			return false;
+		}
+		name = names_[static_cast<std::size_t>(index)];
+		return true;
+	}
+
 	ByteInput in_;
+	std::span<const std::string_view> names_;
 	std::optional<Error> error_;
 };
 
@@ -474,22 +525,22 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t id, std::string_view, Self& self)
+	void Base(std::string_view name, Self& self)
 	{
-		if (const EvolvingReader::Entry* found = Find(id))
+		if (const EvolvingReader::Entry* found = Find(name))
 		{
 			Decode(*found, static_cast<B&>(self));
 		}
 	}
 
 	template <typename V>
-	void Field(std::uint32_t id, std::string_view name, V& value)
+	void Field(std::string_view name, V& value)
 	{
 		if (reader_.failed())
 		{
 			return;
 		}
-		const EvolvingReader::Entry* found = Find(id);
+		const EvolvingReader::Entry* found = Find(name);
 		if (found == nullptr)
 		{
 			return;
@@ -504,13 +555,13 @@ public:
 	void Done() {}
 
 private:
-	// 同じ番号が 2 つあれば、あとのものを使う。
-	const EvolvingReader::Entry* Find(std::uint32_t id) const
+	// 同じ名前が 2 つあれば、あとのものを使う。
+	const EvolvingReader::Entry* Find(std::string_view name) const
 	{
 		const EvolvingReader::Entry* found = nullptr;
 		for (const auto& entry : entries_)
 		{
-			if (entry.id == id)
+			if (entry.name == name)
 			{
 				found = &entry;
 			}
@@ -529,7 +580,7 @@ private:
 		{
 			return reader_.Fail(ErrorCode::kTypeMismatch);
 		}
-		EvolvingReader inner(entry.encoded);
+		EvolvingReader inner(entry.encoded, reader_.names_);
 		inner.Value(value);
 		reader_.error_ = std::move(inner.error_);
 	}
@@ -566,19 +617,20 @@ void EvolvingReader::Payload(U& value)
 		}
 		if constexpr (IsPolymorphicTarget<E>())
 		{
-			std::uint64_t wanted;
-			if (!GetVarint(wanted))
+			std::uint64_t index;
+			std::string_view wanted;
+			if (!GetVarint(index) || !GetName(index, wanted))
 			{
 				return;
 			}
 			const bool found = ReadObject(
 			    value,
-			    [&](std::uint32_t id, std::string_view)
-			    { return id == wanted; },
+			    [&](std::uint32_t, std::string_view name)
+			    { return name == wanted; },
 			    [this](auto& derived) { this->Value(derived); });
 			if (!found)
 			{
-				Fail(ErrorCode::kUnknownType, std::to_string(wanted));
+				Fail(ErrorCode::kUnknownType, std::string(wanted));
 			}
 		}
 		else
@@ -658,14 +710,9 @@ void EvolvingReader::Payload(U& value)
 			{
 				return;
 			}
-			if ((key >> 2) > std::numeric_limits<std::uint32_t>::max())
-			{
-				return Fail(ErrorCode::kBadValue);
-			}
-			Entry entry{static_cast<std::uint32_t>(key >> 2),
-			            static_cast<WireType>(key & 3),
-			            {}};
-			if (!Skip(entry.wire_type, entry.encoded))
+			Entry entry{{}, static_cast<WireType>(key & 3), {}};
+			if (!GetName(key >> 2, entry.name) ||
+			    !Skip(entry.wire_type, entry.encoded))
 			{
 				return;
 			}
@@ -674,6 +721,80 @@ void EvolvingReader::Payload(U& value)
 		EvolvingRecordReader record(*this, entries);
 		Fields<U>::Visit(record, value);
 	}
+}
+
+// 名前の表と値を bytes に書く。
+template <typename T>
+std::optional<Error> WriteEvolving(std::vector<std::byte>& bytes,
+                                   const T& value)
+{
+	// 表は値を書き終わるまで決まらないので、値を別に書いてからつなぐ。
+	std::vector<std::byte> body;
+	EvolvingNames names;
+	EvolvingWriter writer(body, names);
+	writer.Value(value);
+	if (writer.failed())
+	{
+		return std::move(writer.error());
+	}
+	ByteOutput out(bytes);
+	names.WriteTo(out);
+	bytes.insert(bytes.end(), body.begin(), body.end());
+	return std::nullopt;
+}
+
+// 名前の表を読む。names は bytes の中を指す。
+inline std::optional<Error> ReadEvolvingNames(
+    ByteInput& in, std::vector<std::string_view>& names)
+{
+	// どの名前も長さの 1 バイト以上を使うので、残りのバイト数より多い数は
+	// 壊れたデータとして弾く。
+	std::uint64_t count;
+	if (!in.GetVarint(count))
+	{
+		return Error{ErrorCode::kUnexpectedEnd, {}, {}};
+	}
+	if (count > in.remaining())
+	{
+		return Error{ErrorCode::kBadLength, {}, {}};
+	}
+	names.reserve(static_cast<std::size_t>(count));
+	for (std::uint64_t i = 0; i < count; ++i)
+	{
+		std::uint64_t length;
+		if (!in.GetVarint(length))
+		{
+			return Error{ErrorCode::kUnexpectedEnd, {}, {}};
+		}
+		std::span<const std::byte> raw;
+		if (length > in.remaining() ||
+		    !in.GetRaw(static_cast<std::size_t>(length), raw))
+		{
+			return Error{ErrorCode::kBadLength, {}, {}};
+		}
+		names.emplace_back(reinterpret_cast<const char*>(raw.data()),
+		                   raw.size());
+	}
+	return std::nullopt;
+}
+
+// 名前の表と値を bytes から読む。
+template <typename T>
+std::optional<Error> ReadEvolving(std::span<const std::byte> bytes, T& value)
+{
+	ByteInput in(bytes);
+	std::vector<std::string_view> names;
+	if (auto error = ReadEvolvingNames(in, names); error.has_value())
+	{
+		return error;
+	}
+	EvolvingReader reader(bytes.subspan(in.position()), names);
+	reader.Value(value);
+	if (!reader.failed() && !reader.AtEnd())
+	{
+		reader.Fail(ErrorCode::kTrailingData);
+	}
+	return std::move(reader.error());
 }
 
 }  // namespace auto_serial::internal

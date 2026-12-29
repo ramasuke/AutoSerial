@@ -79,10 +79,6 @@ int main()
 }
 ```
 
-### 5. Commit `auto_serial.lock`
-
-The first build makes `auto_serial.lock`. Commit it. It is what lets you add and remove members later and still read old data. You do not need to commit `boss.auto_serial.h`.
-
 ### Things you will want next
 
 Save to a file and load it:
@@ -280,19 +276,19 @@ Files:
 
 - `x.auto_serial.h` is written next to `x.h`. Include it where you call `Write` or `Read`. It can be rebuilt at any time, so you do not need to commit it.
 - `x.poly.auto_serial.h` is written to the same place, only when a type in `x.h` has derived classes. It holds the list of them and includes their headers.
-- `auto_serial.lock` holds the member numbers. **Commit it.** A new member gets the next number, and the number of a removed member is retired and never used again. A renamed member counts as one member removed and one added.
-- Base classes get numbers in the same way. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
-- In `Evolving` data written by versions before 0.4, the members of base classes cannot be read and keep their initial values. `Fixed` and JSON are not affected.
+- `Evolving` and JSON tell members apart by name. A new member keeps its default value, and the data of a removed member is skipped. A renamed member counts as one member removed and one added. If you later add a member with the name of a removed one, it reads the value stored under that name in older data.
+- Base classes are told apart by name too. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
+- `Evolving` data holds the names of members and types. `Evolving` data written by versions before 0.7 cannot be read. `auto_serial.lock` is no longer used, so you can delete it.
 - JSON puts each base class in its own object under the name of the base class, for example `{"Enemy":{"name":"Golem"},"hp_":42}`. A member of the derived class can have the same name as a member of the base class. In JSON written by versions before 0.5, the members of base classes cannot be read and keep their initial values.
 
 ### Pointers to base classes
 
-If `T` has virtual functions, `std::unique_ptr<T>` is written as the actual type it points to. `Evolving` and `Fixed` add the number of the type, and JSON adds its name, for example `{"type":"game::Boss","value":{...}}`. If `T` has no virtual functions, it is written as `T`, in the same form as `std::optional<T>`. Null pointers can be written and read.
+If `T` has virtual functions, `std::unique_ptr<T>` is written as the actual type it points to. `Evolving` and JSON add the name of the type, and `Fixed` adds its position in the list of derived classes. In JSON, for example, `{"type":"game::Boss","value":{...}}`. If `T` has no virtual functions, it is written as `T`, in the same form as `std::optional<T>`. Null pointers can be written and read.
 
 - A `T` that has derived classes needs a virtual destructor, and you need to include its `x.poly.auto_serial.h`. Without either, the code does not compile.
 - The list holds the derived classes marked with `AUTO_SERIAL_CLASS` in the headers that one run of `auto_serial_gen` reads, including classes derived indirectly. It does not hold class templates, types in a `.cc` file, or types that inherit through a `using` alias.
 - Writing a type that is not in the list and reading an unknown type both fail with `kUnknownType`. The library never writes only the base class part.
-- The type numbers are kept in `auto_serial.lock`, in lines such as `game::Boss @ 2`. You can add derived classes and still read older `Evolving` data. A renamed type gets a new number. To keep reading older data, rename the type in its lines of the lock file too, before you build.
+- You can add derived classes and still read older `Evolving` data. A renamed type is a different type, so older data that holds it cannot be read.
 - Adding virtual functions to a type that had none changes the form of the data, so older data for pointers to that type cannot be read.
 - RTTI is required (`/GR` in MSVC, on by default).
 - `std::shared_ptr` is not supported.
@@ -361,7 +357,7 @@ Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
 
 | Format | What it writes | Use it when |
 |---|---|---|
-| `Evolving` (default) | Each member with its number | The data outlives the build: save files, settings |
+| `Evolving` (default) | A table of names, then each member's value | The data outlives the build: save files, settings |
 | `Fixed` | A hash of the type's shape, then the values | Both sides are the same build: networking, caches |
 | JSON | Member names and values | People read or edit the data |
 
@@ -414,8 +410,6 @@ The format is the same as the compiler's, so the IDE can jump to the line: `boss
 | AS0208 | declare members of a type defined in place separately |
 | AS0209 | bit-field '*member*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
 | AS0210 | member '*member*' has the same name as a base class; rename it or mark it AUTO_SERIAL_SKIP |
-| AS0300 | malformed line in the lock file |
-| AS0301 | type number *N* of '*type*' conflicts with another line ('*type*'); give the newer type an unused number |
 | AS0400 | no such file or directory / cannot read the file |
 | AS0401 | cannot write the file |
 
@@ -438,8 +432,8 @@ A failed call returns an `Error` with `code`, `path` (where it happened, such as
 ## How it works
 
 - **No member lists to maintain.** The tool reads your headers and writes `x.auto_serial.h` next to them.
-- **Old data stays readable.** Each member gets a number, kept in `auto_serial.lock`. You can add and remove members and still read data written before the change.
-- **Three formats.** `Evolving` (the default, numbered members), `Fixed` (values only, smallest), and JSON.
+- **Old data stays readable.** Members are told apart by name, so you can add and remove members and still read data written before the change. There is no file of numbers to keep.
+- **Three formats.** `Evolving` (the default, named members), `Fixed` (values only, smallest), and JSON.
 - **No exceptions.** Every function returns `Expected<T>`, which is `std::expected` in C++23.
 - **No dependencies.** The library is header-only, and the tool uses only the standard library. It does not need libclang.
 

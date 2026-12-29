@@ -8,7 +8,8 @@
 // 整数と小数はリトルエンディアンの固定の幅、bool は 1 バイト、
 // 文字列と入れ物は要素の数 (varint) のあとに中身、optional は 1 バイトの
 // 有無のあとに中身、variant は添字 (varint) のあとに中身。unique_ptr は
-// optional と同じで、仮想関数のある型を指すなら中身の前に型の番号 (varint)。
+// optional と同じで、仮想関数のある型を指すなら、中身の前に、派生クラスの
+// 一覧の中で何番目の型か (varint)。
 // 固定の数の配列と pair・tuple は中身だけ。メンバーの名前は書かない。
 
 #include <bit>
@@ -128,7 +129,7 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view, const Self& self)
+	void Base(std::string_view, const Self& self)
 	{
 		hash_.Mix("base");
 		if constexpr (Record<B>)
@@ -143,7 +144,7 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view name, const V&)
+	void Field(std::string_view name, const V&)
 	{
 		hash_.Mix(name);
 		Type<V>();
@@ -154,7 +155,7 @@ public:
 	std::uint64_t value() const noexcept { return hash_.value(); }
 
 private:
-	// 派生クラスの番号・名前・形を混ぜる。
+	// 派生クラスの名前と形を混ぜる。
 	class DerivedHasher
 	{
 	public:
@@ -163,9 +164,8 @@ private:
 		}
 
 		template <typename D>
-		void Type(std::uint32_t id, std::string_view name)
+		void Type(std::string_view name)
 		{
-			hasher_.hash_.Mix(id);
 			hasher_.hash_.Mix(name);
 			if constexpr (!std::is_abstract_v<D>)
 			{
@@ -337,13 +337,13 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view, const Self& self)
+	void Base(std::string_view, const Self& self)
 	{
 		Value(static_cast<const B&>(self));
 	}
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view name, const V& value)
+	void Field(std::string_view name, const V& value)
 	{
 		if (failed())
 		{
@@ -608,13 +608,13 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view, Self& self)
+	void Base(std::string_view, Self& self)
 	{
 		Value(static_cast<B&>(self));
 	}
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view name, V& value)
+	void Field(std::string_view name, V& value)
 	{
 		if (failed())
 		{

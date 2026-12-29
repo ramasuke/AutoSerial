@@ -46,7 +46,6 @@ auto loaded = auto_serial::Read<Boss>(*bytes);
 ```
 
 - ヘッダーはプロジェクトに入れておきます (`ClInclude`)。入っていないヘッダーは読みません。
-- 最初のビルドで、vcxproj の隣に `auto_serial.lock` ができます。メンバーの番号を残すファイルなので、git にコミットします。
 - `x.auto_serial.h` は毎回作り直せるので、git に入れなくてかまいません。
 - 読めない書き方は、ヘッダーの行に付いたエラー (`boss.h(12,3): error AS0205: ...`) になり、エラー一覧から飛べます。
 
@@ -57,12 +56,11 @@ vcxproj か `Directory.Build.props` の `PropertyGroup` に書きます。
 | プロパティ | 既定 | 意味 |
 |---|---|---|
 | `AutoSerialEnabled` | `true` | `false` で生成を止めます。include のパスは残ります |
-| `AutoSerialLockFile` | `$(ProjectDir)auto_serial.lock` | メンバーの番号のファイル |
 | `AutoSerialIgnoreMacros` | なし | メンバーを作らないマクロの名前。`;` で区切ります |
 
 ## 気をつけること
 
-- ヘッダーも `auto_serial.lock` も変わっていないビルドでは、ツールを呼びません。`x.auto_serial.h` を手で消したときは、リビルドしてください。
+- ヘッダーが変わっていないビルドでは、ツールを呼びません。`x.auto_serial.h` を手で消したときは、リビルドしてください。
 - プロジェクトに残っている、実在しないヘッダー (`ClInclude`) はエラー AS0400 になります。
 - コマンドラインのビルドと CI では、先に復元を呼びます: `msbuild x.vcxproj -t:Restore -p:RestorePackagesConfig=true`
 - ツールの exe は x64 の Windows 用です。

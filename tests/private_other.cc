@@ -6,12 +6,12 @@ namespace
 struct DoubleInts
 {
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view, Self&)
+	void Base(std::string_view, Self&)
 	{
 	}
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view, V& value)
+	void Field(std::string_view, V& value)
 	{
 		if constexpr (std::is_same_v<V, int>)
 		{

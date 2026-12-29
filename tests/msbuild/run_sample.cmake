@@ -59,8 +59,8 @@ run_msbuild(restore TRUE -t:Restore -p:RestorePackagesConfig=true)
 
 run_msbuild(build TRUE)
 expect_generator_ran(TRUE)
-if(NOT EXISTS "${app}/boss.auto_serial.h" OR NOT EXISTS "${app}/auto_serial.lock")
-	message(FATAL_ERROR "the generated header or the lock file is missing")
+if(NOT EXISTS "${app}/boss.auto_serial.h")
+	message(FATAL_ERROR "the generated header is missing")
 endif()
 
 execute_process(COMMAND "${app}/x64/Debug/sample.exe" RESULT_VARIABLE result)
@@ -71,17 +71,17 @@ endif()
 run_msbuild(unchanged TRUE)
 expect_generator_ran(FALSE)
 
-# メンバーを足すと、もう一度生成して lock に番号が増える。
+# メンバーを足すと、もう一度生成して、生成物にそのメンバーが増える。
 file(READ "${app}/boss.h" header)
 string(REPLACE "float time = 0.0f;" "float time = 0.0f;\n\tint wave = 0;"
 	header "${header}")
 file(WRITE "${app}/boss.h" "${header}")
 run_msbuild(member_added TRUE)
 expect_generator_ran(TRUE)
-file(READ "${app}/auto_serial.lock" lock)
-string(FIND "${lock}" "sample::Stage wave 3" found)
+file(READ "${app}/boss.auto_serial.h" generated)
+string(FIND "${generated}" "visitor.Field(\"wave\", self.wave);" found)
 if(found EQUAL -1)
-	message(FATAL_ERROR "the new member is not in the lock file:\n${lock}")
+	message(FATAL_ERROR "the new member is not in the generated header:\n${generated}")
 endif()
 
 # 中間フォルダを絶対パスで指定したプロジェクトでも動く。

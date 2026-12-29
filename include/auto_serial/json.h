@@ -43,10 +43,10 @@ public:
 	explicit JsonRecordWriter(JsonWriter& writer) noexcept : writer_(writer) {}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view name, const Self& self);
+	void Base(std::string_view name, const Self& self);
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view name, const V& value);
+	void Field(std::string_view name, const V& value);
 
 	void Done() {}
 
@@ -265,20 +265,16 @@ private:
 };
 
 template <typename B, typename Self>
-void JsonRecordWriter::Base(std::uint32_t,
-                            std::string_view name,
-                            const Self& self)
+void JsonRecordWriter::Base(std::string_view name, const Self& self)
 {
 	static_assert(Record<B>,
 	              "auto_serial: a base class must also be marked with "
 	              "AUTO_SERIAL_CLASS.");
-	Field(0, name, static_cast<const B&>(self));
+	Field(name, static_cast<const B&>(self));
 }
 
 template <typename V>
-void JsonRecordWriter::Field(std::uint32_t,
-                             std::string_view name,
-                             const V& value)
+void JsonRecordWriter::Field(std::string_view name, const V& value)
 {
 	if (writer_.failed())
 	{
@@ -707,10 +703,10 @@ public:
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view name, Self& self);
+	void Base(std::string_view name, Self& self);
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view name, V& value);
+	void Field(std::string_view name, V& value);
 
 	void Done() {}
 
@@ -955,16 +951,16 @@ private:
 // キーがなければ基底クラスは元の値のまま。あれば、その下のオブジェクトを
 // 基底クラスの型として読む。
 template <typename B, typename Self>
-void JsonRecordBinder::Base(std::uint32_t, std::string_view name, Self& self)
+void JsonRecordBinder::Base(std::string_view name, Self& self)
 {
 	static_assert(Record<B>,
 	              "auto_serial: a base class must also be marked with "
 	              "AUTO_SERIAL_CLASS.");
-	Field(0, name, static_cast<B&>(self));
+	Field(name, static_cast<B&>(self));
 }
 
 template <typename V>
-void JsonRecordBinder::Field(std::uint32_t, std::string_view name, V& value)
+void JsonRecordBinder::Field(std::string_view name, V& value)
 {
 	if (binder_.failed())
 	{

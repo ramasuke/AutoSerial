@@ -66,7 +66,7 @@ struct ParsedHeader
 };
 
 // 基底クラスの名前。書いてあるとおりの名前から空白を除く
-// ("Base<int, 2>" は "Base<int,2>")。JSON のキーと lock の名前に使う。
+// ("Base<int, 2>" は "Base<int,2>")。進化の形式と JSON で、基底クラスの名前に使う。
 std::string BaseName(const std::string& base);
 
 // 字句の並び (Preprocess のあと) から、印の付いた型を拾う。

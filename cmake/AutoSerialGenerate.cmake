@@ -3,12 +3,10 @@
 #
 # 使う側は target_link_libraries の 1 行だけ書く。構成の最後に、
 # リンクしているターゲットを探し、ビルドの前にそのソースのフォルダを
-# auto_serial_gen で読むターゲットを足す。生成物はヘッダーの隣に、
-# 番号は <ソースのフォルダ>/auto_serial.lock にできる。
+# auto_serial_gen で読むターゲットを足す。生成物はヘッダーの隣にできる。
 #
 # ターゲットのプロパティで変えられる:
 #   AUTO_SERIAL_GENERATE       OFF で生成しない
-#   AUTO_SERIAL_LOCK_FILE      lock の場所
 #   AUTO_SERIAL_IGNORE_MACROS  メンバーを作らないマクロの名前のリスト
 include_guard(GLOBAL)
 
@@ -66,11 +64,7 @@ function(_auto_serial_attach)
 		endif()
 
 		get_target_property(source_dir ${target} SOURCE_DIR)
-		get_target_property(lock ${target} AUTO_SERIAL_LOCK_FILE)
-		if(NOT lock)
-			set(lock "${source_dir}/auto_serial.lock")
-		endif()
-		set(arguments --lock "${lock}")
+		set(arguments "")
 		get_target_property(macros ${target} AUTO_SERIAL_IGNORE_MACROS)
 		if(macros)
 			foreach(macro IN LISTS macros)

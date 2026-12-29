@@ -17,8 +17,6 @@ constexpr std::string_view kUsage =
     "usage: auto_serial_gen [options] <file or directory>...\n"
     "  @<file>                read more arguments from <file>, one per line\n"
     "                         (UTF-8)\n"
-    "  --lock <file>          lock file holding member numbers\n"
-    "                         (default: ./auto_serial.lock)\n"
     "  --output-dir <dir>     write generated headers here instead of next\n"
     "                         to each source header\n"
     "  --ignore-macro <name>  treat <name> as a macro that declares no "
@@ -83,18 +81,15 @@ std::optional<std::vector<Argument>> ExpandResponseFiles(
 }  // namespace
 
 Options::Options(std::vector<fs::path> inputs,
-                 fs::path lock_path,
                  std::optional<fs::path> output_directory,
                  std::set<std::string> ignored_macros)
     : inputs_(std::move(inputs)),
-      lock_path_(std::move(lock_path)),
       output_directory_(std::move(output_directory)),
       ignored_macros_(std::move(ignored_macros))
 {
 }
 
 std::optional<Options> Options::Create(std::vector<fs::path> inputs,
-                                       std::optional<fs::path> lock,
                                        std::optional<fs::path> output_directory,
                                        std::set<std::string> ignored_macros)
 {
@@ -102,9 +97,8 @@ std::optional<Options> Options::Create(std::vector<fs::path> inputs,
 	{
 		return std::nullopt;
 	}
-	return Options(std::move(inputs),
-	               std::move(lock).value_or("auto_serial.lock"),
-	               std::move(output_directory), std::move(ignored_macros));
+	return Options(std::move(inputs), std::move(output_directory),
+	               std::move(ignored_macros));
 }
 
 fs::path Options::OutputDirectoryFor(const fs::path& header,
@@ -119,7 +113,6 @@ std::optional<Options> ParseArguments(int argument_count,
                                       std::ostream& err)
 {
 	std::vector<fs::path> inputs;
-	std::optional<fs::path> lock;
 	std::optional<fs::path> output_directory;
 	std::set<std::string> ignored_macros;
 	const std::optional<std::vector<Argument>> expanded =
@@ -137,11 +130,7 @@ std::optional<Options> ParseArguments(int argument_count,
 			err << kUsage;
 			return std::nullopt;
 		}
-		if (argument == "--lock" && has_value)
-		{
-			lock = (*expanded)[++index].ToPath();
-		}
-		else if (argument == "--output-dir" && has_value)
+		if (argument == "--output-dir" && has_value)
 		{
 			output_directory = (*expanded)[++index].ToPath();
 		}
@@ -161,8 +150,8 @@ std::optional<Options> ParseArguments(int argument_count,
 		}
 	}
 	std::optional<Options> options =
-	    Options::Create(std::move(inputs), std::move(lock),
-	                    std::move(output_directory), std::move(ignored_macros));
+	    Options::Create(std::move(inputs), std::move(output_directory),
+	                    std::move(ignored_macros));
 	if (!options)
 	{
 		err << kUsage;

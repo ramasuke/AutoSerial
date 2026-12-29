@@ -6,13 +6,11 @@
 
   vcxproj (か Directory.Build.props) で変えられるプロパティ:
     AutoSerialEnabled        false で生成を止める (include パスだけ足す)
-    AutoSerialLockFile       メンバーの番号のファイル。既定は $(ProjectDir)auto_serial.lock
     AutoSerialIgnoreMacros   メンバーを作らないマクロの名前。; で区切る
 -->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AutoSerialEnabled Condition="'$(AutoSerialEnabled)' == ''">true</AutoSerialEnabled>
-    <AutoSerialLockFile Condition="'$(AutoSerialLockFile)' == ''">$(ProjectDir)auto_serial.lock</AutoSerialLockFile>
     <_AutoSerialRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))</_AutoSerialRoot>
     <_AutoSerialGenerator>$(_AutoSerialRoot)\tools\auto_serial_gen.exe</_AutoSerialGenerator>
   </PropertyGroup>
@@ -32,11 +30,9 @@
     </PropertyGroup>
     <ItemGroup>
       <_AutoSerialIgnoreMacro Include="$(AutoSerialIgnoreMacros)" />
-      <_AutoSerialArgument Include="--lock;$(AutoSerialLockFile)" />
       <_AutoSerialArgument Include="@(_AutoSerialIgnoreMacro->'--ignore-macro;%(Identity)')" />
       <_AutoSerialArgument Include="@(ClInclude->'%(FullPath)')" />
       <_AutoSerialInput Include="@(ClInclude);$(_AutoSerialArgumentFile)" />
-      <_AutoSerialInput Include="$(AutoSerialLockFile)" Condition="Exists('$(AutoSerialLockFile)')" />
     </ItemGroup>
     <MakeDir Directories="$([MSBuild]::NormalizeDirectory($(ProjectDir), $(IntDir)))" />
     <WriteLinesToFile File="$(_AutoSerialArgumentFile)"
@@ -46,7 +42,7 @@
                       Encoding="utf-8" />
   </Target>
 
-  <!-- ヘッダーも lock も引数も変わっていなければ呼ばない。 -->
+  <!-- ヘッダーも引数も変わっていなければ呼ばない。 -->
   <Target Name="AutoSerialGenerate"
           BeforeTargets="ClCompile"
           DependsOnTargets="_AutoSerialWriteArguments"

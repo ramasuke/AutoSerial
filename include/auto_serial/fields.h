@@ -15,18 +15,17 @@ namespace auto_serial
 //     template <typename Visitor, typename Self>
 //     static constexpr void Visit(Visitor&& visitor, Self&& self)
 //     {
-//         visitor.template Base<game::Enemy>(2, "Enemy", self);
-//         visitor.Field(1, "hp_", self.hp_);
+//         visitor.template Base<game::Enemy>("Enemy", self);
+//         visitor.Field("hp_", self.hp_);
 //         visitor.Done();
 //     }
 // };
 //
-// Base と Field の最初の引数は、auto_serial.lock に残した基底クラスと
-// メンバーの番号。
+// Base と Field の名前は、進化の形式と JSON のデータに入る。読み書きの間
+// 残る文字列 (文字列リテラル) を渡す。
 //
 // 継承に関わる型 (基底クラスか派生クラスか仮想関数がある型) には、
 // std::unique_ptr で使う次の定数も書く。
-//     static constexpr std::uint32_t kTypeId = 2;  // lock の型の番号
 //     static constexpr std::string_view kTypeName = "game::Boss";
 //     static constexpr bool kHasDerived = false;
 template <typename T>
@@ -41,8 +40,8 @@ struct Fields;
 //     template <typename Visitor>
 //     static constexpr void Visit(Visitor&& visitor)
 //     {
-//         visitor.template Type<game::Enemy>(1, "game::Enemy");
-//         visitor.template Type<game::Boss>(2, "game::Boss");
+//         visitor.template Type<game::Enemy>("game::Enemy");
+//         visitor.template Type<game::Boss>("game::Boss");
 //     }
 // };
 template <typename T>

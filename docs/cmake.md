@@ -43,7 +43,6 @@ target_link_libraries(game PRIVATE auto_serial::auto_serial)
   - フォルダの外のヘッダーも、ターゲットのソースに書いてあれば読みます。
   - 中にある CMake のビルドのフォルダ (`CMakeCache.txt` があるフォルダ) と、名前が `.` で始まるフォルダは読みません。
 - 生成物 `x.auto_serial.h` は元のヘッダーの隣にできます。
-- メンバーの番号は `<ソースのフォルダ>/auto_serial.lock` に残ります。git にコミットしてください。
 - ステップは毎回走りますが、変わっていないファイルは書き直さないので、コンパイルはやり直しになりません。
 
 ## 設定
@@ -52,14 +51,12 @@ target_link_libraries(game PRIVATE auto_serial::auto_serial)
 
 ```cmake
 set_target_properties(game PROPERTIES
-	AUTO_SERIAL_LOCK_FILE ${CMAKE_SOURCE_DIR}/auto_serial.lock
 	AUTO_SERIAL_IGNORE_MACROS "MY_API;MY_BODY")
 ```
 
 | プロパティ | 既定 | 意味 |
 |---|---|---|
 | `AUTO_SERIAL_GENERATE` | `ON` | `OFF` で、このターゲットには生成のステップを足しません |
-| `AUTO_SERIAL_LOCK_FILE` | `<ソースのフォルダ>/auto_serial.lock` | メンバーの番号のファイル |
 | `AUTO_SERIAL_IGNORE_MACROS` | なし | メンバーを作らないマクロの名前のリスト |
 
 ## 気をつけること

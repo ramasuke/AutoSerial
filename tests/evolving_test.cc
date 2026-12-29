@@ -7,7 +7,7 @@
 #include "game.auto_serial.h"
 
 // 基底クラスを入れ替えた型の、古い版と新しい版。生成ツールを通さず、
-// lock が振るはずの番号を手で書く (:A 1, :B 2, own 3, :X 4)。
+// 生成物と同じ形を手で書く。
 namespace bases
 {
 
@@ -81,7 +81,7 @@ struct XAB : X, A, B
 		template <typename Visitor, typename Self>                  \
 		static constexpr void Visit(Visitor&& visitor, Self&& self) \
 		{                                                           \
-			visitor.Field(1, #member, self.member);                 \
+			visitor.Field(#member, self.member);                    \
 			visitor.Done();                                         \
 		}                                                           \
 	};
@@ -96,9 +96,9 @@ struct auto_serial::Fields<bases::AB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::A>(1, "A", self);
-		visitor.template Base<bases::B>(2, "B", self);
-		visitor.Field(3, "own", self.own);
+		visitor.template Base<bases::A>("A", self);
+		visitor.template Base<bases::B>("B", self);
+		visitor.Field("own", self.own);
 		visitor.Done();
 	}
 };
@@ -109,9 +109,9 @@ struct auto_serial::Fields<bases::BA>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::B>(2, "B", self);
-		visitor.template Base<bases::A>(1, "A", self);
-		visitor.Field(3, "own", self.own);
+		visitor.template Base<bases::B>("B", self);
+		visitor.template Base<bases::A>("A", self);
+		visitor.Field("own", self.own);
 		visitor.Done();
 	}
 };
@@ -122,8 +122,8 @@ struct auto_serial::Fields<bases::OnlyB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::B>(2, "B", self);
-		visitor.Field(3, "own", self.own);
+		visitor.template Base<bases::B>("B", self);
+		visitor.Field("own", self.own);
 		visitor.Done();
 	}
 };
@@ -134,8 +134,8 @@ struct auto_serial::Fields<bases::Swapped>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::X>(4, "X", self);
-		visitor.Field(3, "own", self.own);
+		visitor.template Base<bases::X>("X", self);
+		visitor.Field("own", self.own);
 		visitor.Done();
 	}
 };
@@ -146,10 +146,10 @@ struct auto_serial::Fields<bases::XAB>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<bases::X>(4, "X", self);
-		visitor.template Base<bases::A>(1, "A", self);
-		visitor.template Base<bases::B>(2, "B", self);
-		visitor.Field(3, "own", self.own);
+		visitor.template Base<bases::X>("X", self);
+		visitor.template Base<bases::A>("A", self);
+		visitor.template Base<bases::B>("B", self);
+		visitor.Field("own", self.own);
 		visitor.Done();
 	}
 };
@@ -200,7 +200,7 @@ TEST(EvolvingTest, NewProgramReadsOldData)
 	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
 	EXPECT_EQ(loaded->hp, 30);
 	EXPECT_EQ(loaded->shots, old_save.shots);
-	// 古いデータにない番号は初期値のまま。
+	// 古いデータにない名前は初期値のまま。
 	EXPECT_EQ(loaded->phase, "start");
 }
 
@@ -276,22 +276,89 @@ TEST(EvolvingTest, ReadsBasesAfterAddingOneInFront)
 
 TEST(EvolvingTest, ReportsTypeMismatchWithPath)
 {
-	// 番号 1 (hp) に文字列を書いた Save を作る。
-	std::vector<std::byte> bytes;
+	// hp に文字列を書いた Save を作る。
 	std::vector<std::byte> payload;
+	auto_serial::internal::EvolvingNames names;
 	{
-		auto_serial::internal::EvolvingWriter inner(payload);
-		inner.Key(1, auto_serial::internal::WireType::kBytes);
+		auto_serial::internal::EvolvingWriter inner(payload, names);
+		inner.Key("hp", auto_serial::internal::WireType::kBytes);
 		inner.Value(std::string("not a number"));
 	}
-	// 外側の長さを付ける。
-	auto_serial::internal::ByteOutput(bytes).PutVarint(payload.size());
+	// 名前の表と、外側の長さを付ける。
+	std::vector<std::byte> bytes;
+	auto_serial::internal::ByteOutput out(bytes);
+	names.WriteTo(out);
+	out.PutVarint(payload.size());
 	bytes.insert(bytes.end(), payload.begin(), payload.end());
 
 	const auto loaded = auto_serial::Read<game::v2::Save>(bytes);
 	ASSERT_FALSE(loaded.has_value());
 	EXPECT_EQ(loaded.error().code, ErrorCode::kTypeMismatch);
 	EXPECT_EQ(loaded.error().path, "hp");
+}
+
+std::vector<std::byte> Bytes(std::initializer_list<int> values)
+{
+	std::vector<std::byte> bytes;
+	for (const int value : values)
+	{
+		bytes.push_back(static_cast<std::byte>(value));
+	}
+	return bytes;
+}
+
+// 名前の表は先頭に 1 つだけあり、入れ子の型でも同じ名前は 1 度しか入らない。
+TEST(EvolvingTest, WritesEachNameOnceInFrontOfTheValue)
+{
+	const game::Node node(1, {game::Node(2, {})});
+	EXPECT_EQ(auto_serial::Write(node).value(),
+	          Bytes({// 表: "value" と "children"。
+	                 2, 5, 'v', 'a', 'l', 'u', 'e', 8, 'c', 'h', 'i', 'l', 'd',
+	                 'r', 'e', 'n',
+	                 // 外の Node: 長さ、value = 1、children の長さ。
+	                 9, (0 << 2) | 0, 2, (1 << 2) | 3, 5,
+	                 // 中の Node: 長さ、value = 2、空の children。
+	                 4, (0 << 2) | 0, 4, (1 << 2) | 3, 0}));
+	// 名前のない値にも、空の表が付く。
+	EXPECT_EQ(auto_serial::Write(true).value(), Bytes({0, 1}));
+}
+
+// 名前を変えたメンバーは別のメンバーなので、前の名前の値は読まない。
+TEST(EvolvingTest, DoesNotReadAMemberUnderAnotherName)
+{
+	// "hq" という名前で 7 を書いた Save。
+	const auto bytes = Bytes({1, 2, 'h', 'q', 2, (0 << 2) | 0, 14});
+	const auto loaded = auto_serial::Read<game::v2::Save>(bytes);
+	ASSERT_TRUE(loaded.has_value()) << auto_serial::ToString(loaded.error());
+	EXPECT_EQ(loaded->hp, 0);
+}
+
+TEST(EvolvingTest, RejectsANameOutsideTheTable)
+{
+	const auto loaded =
+	    auto_serial::Read<game::v2::Save>(Bytes({0, 2, (3 << 2) | 0, 1}));
+	ASSERT_FALSE(loaded.has_value());
+	EXPECT_EQ(loaded.error().code, ErrorCode::kBadValue);
+}
+
+TEST(EvolvingTest, RejectsABrokenNameTable)
+{
+	const auto code = [](const std::vector<std::byte>& bytes)
+	{
+		const auto loaded = auto_serial::Read<int>(bytes);
+		EXPECT_FALSE(loaded.has_value());
+		return loaded.has_value() ? ErrorCode::kSyntax : loaded.error().code;
+	};
+	// 空のデータ。
+	EXPECT_EQ(code(Bytes({})), ErrorCode::kUnexpectedEnd);
+	// 名前の数が、残りのバイト数より多い。
+	EXPECT_EQ(code(Bytes({5, 1, 'a'})), ErrorCode::kBadLength);
+	EXPECT_EQ(code(Bytes({0xFF, 0xFF, 0xFF, 0xFF, 0x0F})),
+	          ErrorCode::kBadLength);
+	// 名前の長さが、残りのバイト数より多い。
+	EXPECT_EQ(code(Bytes({1, 9, 'a'})), ErrorCode::kBadLength);
+	// 名前の長さの途中で終わっている。
+	EXPECT_EQ(code(Bytes({1, 0x80})), ErrorCode::kUnexpectedEnd);
 }
 
 TEST(EvolvingTest, ReportsOutOfRangeInteger)

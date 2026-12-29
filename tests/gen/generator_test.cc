@@ -16,13 +16,7 @@ std::string Generate(const std::string_view source)
 	auto [types, diagnostics] = ParseText(source);
 	EXPECT_FALSE(diagnostics.HasErrors());
 	const Hierarchy hierarchy({{.path = "t.h", .types = types}});
-	Lock lock;
-	for (const RecordType& type : types)
-	{
-		lock.Update(type);
-	}
-	lock.NumberTypes(hierarchy.numbered());
-	return GenerateHeader("t.h", "t.h", types, hierarchy, lock);
+	return GenerateHeader("t.h", "t.h", types, hierarchy);
 }
 
 TEST(GeneratorTest, WritesPublicMembers)
@@ -42,8 +36,8 @@ struct auto_serial::Fields<game::Shot>
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.Field(1, "speed", self.speed);
-		visitor.Field(2, "a", self.a);
+		visitor.Field("speed", self.speed);
+		visitor.Field("a", self.a);
 		visitor.Done();
 	}
 };
@@ -69,30 +63,19 @@ using Boss_base0 = Enemy;
 template <>
 struct auto_serial::Fields<game::Boss>
 {
-	static constexpr std::uint32_t kTypeId = 1;
 	static constexpr std::string_view kTypeName = "game::Boss";
 	static constexpr bool kHasDerived = false;
 
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
-		visitor.template Base<game::auto_serial_generated::Boss_base0>(1, "Enemy", self);
-		visitor.Field(2, "hp_", self.hp_);
-		visitor.Field(3, "level", self.level);
+		visitor.template Base<game::auto_serial_generated::Boss_base0>("Enemy", self);
+		visitor.Field("hp_", self.hp_);
+		visitor.Field("level", self.level);
 		visitor.Done();
 	}
 };
 )");
-}
-
-TEST(GeneratorTest, WritesNumbersFromTheLock)
-{
-	const std::string out =
-	    Generate("struct S { AUTO_SERIAL_CLASS(S) int hp; float angle; };");
-	EXPECT_NE(out.find("visitor.Field(1, \"hp\", self.hp);"),
-	          std::string::npos);
-	EXPECT_NE(out.find("visitor.Field(2, \"angle\", self.angle);"),
-	          std::string::npos);
 }
 
 TEST(GeneratorTest, CopiesConditionalsIntoVisit)
@@ -100,7 +83,7 @@ TEST(GeneratorTest, CopiesConditionalsIntoVisit)
 	const std::string out = Generate(
 	    "struct S { AUTO_SERIAL_CLASS(S)\n#if EDITOR\nint a;\n#endif\n};");
 	EXPECT_NE(
-	    out.find("#if EDITOR\n\t\tvisitor.Field(1, \"a\", self.a);\n#endif\n"),
+	    out.find("#if EDITOR\n\t\tvisitor.Field(\"a\", self.a);\n#endif\n"),
 	    std::string::npos);
 }
 
@@ -116,9 +99,11 @@ TEST(GeneratorTest, WritesPartialSpecializationForTemplates)
 	EXPECT_NE(out.find("template <typename T, int N>\nusing Box_base0 = "
 	                   "Base<T>;"),
 	          std::string::npos);
-	EXPECT_NE(out.find("visitor.template "
-	                   "Base<auto_serial_generated::Box_base0<T, N>>(1, \"Base<T>\", self);"),
-	          std::string::npos);
+	EXPECT_NE(
+	    out.find(
+	        "visitor.template "
+	        "Base<auto_serial_generated::Box_base0<T, N>>(\"Base<T>\", self);"),
+	    std::string::npos);
 }
 
 TEST(GeneratorTest, NamesTheGeneratedFileAfterTheSource)
