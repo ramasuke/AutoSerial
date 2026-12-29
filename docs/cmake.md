@@ -8,7 +8,7 @@
 include(FetchContent)
 FetchContent_Declare(AutoSerial
 	GIT_REPOSITORY https://github.com/ramasuke/AutoSerial.git
-	GIT_TAG v0.4.0)
+	GIT_TAG v0.5.0)
 FetchContent_MakeAvailable(AutoSerial)
 
 add_executable(game main.cc boss.cc)
