@@ -1,9 +1,11 @@
 # Member numbers of AUTO_SERIAL types, written by auto_serial_gen.
 # Commit this file. Numbers are never reused.
+game::Boss @ 1
 game::Boss hp_ 1
 game::Boss angle_ 2
 game::Boss shots_ 3
 game::Boss :Enemy 4
+game::Enemy @ 2
 game::Enemy name 1
 game::Enemy level 2
 game::Everything flag 1
@@ -24,6 +26,7 @@ game::Everything table 15
 game::Everything nested 16
 game::Everything bits 17
 game::Everything boss 18
+game::NamedBoss @ 3
 game::NamedBoss :Enemy 1
 game::NamedBoss name 2
 game::Node value 1

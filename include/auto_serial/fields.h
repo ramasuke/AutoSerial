@@ -23,8 +23,30 @@ namespace auto_serial
 //
 // Base と Field の最初の引数は、auto_serial.lock に残した基底クラスと
 // メンバーの番号。
+//
+// 継承に関わる型 (基底クラスか派生クラスか仮想関数がある型) には、
+// std::unique_ptr で使う次の定数も書く。
+//     static constexpr std::uint32_t kTypeId = 2;  // lock の型の番号
+//     static constexpr std::string_view kTypeName = "game::Boss";
+//     static constexpr bool kHasDerived = false;
 template <typename T>
 struct Fields;
+
+// 派生クラスのある型ごとに、生成ツールが x.poly.auto_serial.h に
+// 特殊化を書く。その型自身と、孫まで含む派生クラスを並べる。
+//
+// template <>
+// struct auto_serial::Derived<game::Enemy>
+// {
+//     template <typename Visitor>
+//     static constexpr void Visit(Visitor&& visitor)
+//     {
+//         visitor.template Type<game::Enemy>(1, "game::Enemy");
+//         visitor.template Type<game::Boss>(2, "game::Boss");
+//     }
+// };
+template <typename T>
+struct Derived;
 
 template <typename T>
 concept Record = requires { sizeof(Fields<std::remove_cv_t<T>>); };

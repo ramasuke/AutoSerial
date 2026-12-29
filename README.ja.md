@@ -149,6 +149,35 @@ auto bytes = auto_serial::Write<auto_serial::Fixed>(stage);
 auto loaded = auto_serial::Read<Stage, auto_serial::Fixed>(*bytes);
 ```
 
+基底クラスのポインタで、派生クラスを保存する:
+
+```cpp
+// enemy.h
+struct Enemy
+{
+	AUTO_SERIAL_CLASS(Enemy)
+	Enemy() = default;
+	virtual ~Enemy() = default;
+
+	int hp = 0;
+};
+
+// stage.h
+struct Stage
+{
+	AUTO_SERIAL_CLASS(Stage)
+	Stage() = default;
+
+	std::vector<std::unique_ptr<Enemy>> enemies;  // Boss なども入れられる
+};
+
+// main.cc
+#include "enemy.poly.auto_serial.h"
+#include "stage.auto_serial.h"
+```
+
+`Enemy` と派生クラスに `AUTO_SERIAL_CLASS` を書き、`Write` や `Read` を呼ぶところで `enemy.poly.auto_serial.h` を include します。派生クラスの登録は要りません。細かい決まりは[基底クラスのポインタ](#基底クラスのポインタ)にあります。
+
 メンバーを足す・消す: 構造体を書き換えてビルドするだけです。その前に書いたデータも読めます。足したメンバーは既定の値のままになります。
 
 ここから下は、調べるための資料です。
@@ -250,10 +279,23 @@ class Slot
 できるファイル:
 
 - `x.auto_serial.h` は `x.h` の隣にできます。`Write` や `Read` を呼ぶところで include します。いつでも作り直せるので、コミットしなくてかまいません。
+- `x.poly.auto_serial.h` は、`x.h` に派生クラスのある型があるときだけ、同じ場所にできます。派生クラスの一覧が入っていて、派生クラスのヘッダーも読みます。
 - `auto_serial.lock` はメンバーの番号を残します。**コミットしてください。** 足したメンバーは次の番号になり、消したメンバーの番号は引退して二度と使われません。名前を変えたメンバーは、1 つ消して 1 つ足したものとして扱います。
 - 基底クラスにも同じように番号が付きます。基底クラスを並び替えても、足し引きしても、その前に書いたデータを読めます。型名を変えた基底クラスは、1 つ消して 1 つ足したものとして扱います。
 - 0.4 より前の版で書いた `Evolving` のデータは、基底クラスのメンバーを読めず、初期値のままになります。`Fixed` と JSON には影響しません。
 - JSON では、基底クラスはその名前のキーの下の、別のオブジェクトに入ります。たとえば `{"Enemy":{"name":"Golem"},"hp_":42}`。派生クラスのメンバーは、基底クラスのメンバーと同じ名前でもかまいません。0.5 より前の版で書いた JSON は、基底クラスのメンバーを読めず、初期値のままになります。
+
+### 基底クラスのポインタ
+
+`std::unique_ptr<T>` は、`T` に仮想関数があれば、指している実際の型で書きます。`Evolving` と `Fixed` は型の番号を、JSON は型の名前を付けます。たとえば `{"type":"game::Boss","value":{...}}`。`T` に仮想関数がなければ `T` のまま書き、形は `std::optional<T>` と同じです。空のポインタも読み書きできます。
+
+- 派生クラスのある `T` には、仮想デストラクタと `x.poly.auto_serial.h` の include が要ります。どちらかがなければコンパイルエラーになります。
+- 一覧に入るのは、`auto_serial_gen` が 1 回に読むヘッダーの中の、`AUTO_SERIAL_CLASS` を書いた派生クラスです。孫も入ります。クラステンプレート、`.cc` の中の型、`using` の別名を通して継承した型は入りません。
+- 一覧にない型を書くときと、知らない型を読むときは、`kUnknownType` のエラーになります。基底クラスの部分だけを書くことはありません。
+- 型の番号は `auto_serial.lock` の `game::Boss @ 2` の行に残ります。派生クラスを足しても、前の `Evolving` のデータを読めます。型の名前を変えると新しい番号になります。前のデータを読み続けるには、ビルドの前に、lock のその型の行の名前も書き換えます。
+- 仮想関数のなかった型に仮想関数を足すと、データの形が変わり、その型のポインタの前のデータは読めません。
+- RTTI が要ります (MSVC では `/GR`。既定で有効)。
+- `std::shared_ptr` は使えません。
 
 ## API
 
@@ -274,7 +316,7 @@ class Slot
 | `Fixed` | 型の形のハッシュと、値 | 両側が同じビルド。通信、キャッシュ |
 | JSON | メンバーの名前と値 | 人が読み書きするデータ |
 
-メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL_CLASS` を書いた型。
+メンバーに使える型: `bool`、整数、enum、`float`、`double`、`std::string`、`std::optional`、`std::unique_ptr`、`std::variant`、`std::array` と C の配列、`std::pair` と `std::tuple`、`std::vector`・`std::deque`・`std::list`・`std::set`・`std::map` などの入れ物、`AUTO_SERIAL_CLASS` を書いた型。
 
 ## 読めない書き方
 
@@ -324,6 +366,7 @@ class Slot
 | AS0209 | bit-field '*メンバー*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
 | AS0210 | member '*メンバー*' has the same name as a base class; rename it or mark it AUTO_SERIAL_SKIP |
 | AS0300 | malformed line in the lock file |
+| AS0301 | type number *N* of '*型*' conflicts with another line ('*型*'); give the newer type an unused number |
 | AS0400 | no such file or directory / cannot read the file |
 | AS0401 | cannot write the file |
 
@@ -339,6 +382,7 @@ class Slot
 | `kTypeMismatch` | `Evolving` と JSON: データがメンバーの型と合わない |
 | `kBadLength` | 長さや要素の数がおかしい |
 | `kBadValue` | 値がメンバーの型に入らない (範囲の外、0 と 1 以外の `bool`) |
+| `kUnknownType` | `std::unique_ptr` の指す先の型が、派生クラスの一覧にない |
 | `kSyntax` | JSON の書き方が正しくない |
 | `kNotRepresentable` | その書式では表せない値 (JSON の NaN) |
 

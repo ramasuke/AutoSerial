@@ -7,17 +7,21 @@
 // 先頭に型の形のハッシュ (8 バイト) を置き、あとは値だけを並べる。
 // 整数と小数はリトルエンディアンの固定の幅、bool は 1 バイト、
 // 文字列と入れ物は要素の数 (varint) のあとに中身、optional は 1 バイトの
-// 有無のあとに中身、variant は添字 (varint) のあとに中身。
+// 有無のあとに中身、variant は添字 (varint) のあとに中身。unique_ptr は
+// optional と同じで、仮想関数のある型を指すなら中身の前に型の番号 (varint)。
 // 固定の数の配列と pair・tuple は中身だけ。メンバーの名前は書かない。
 
 #include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -25,6 +29,7 @@
 #include "auto_serial/error.h"
 #include "auto_serial/fields.h"
 #include "auto_serial/internal/bytes.h"
+#include "auto_serial/internal/pointer.h"
 #include "auto_serial/traits.h"
 
 namespace auto_serial::internal
@@ -71,6 +76,19 @@ public:
 			hash_.Mix("optional");
 			Type<typename U::value_type>();
 		}
+		else if constexpr (UniquePtr<U>)
+		{
+			using E = typename U::element_type;
+			if constexpr (IsPolymorphicTarget<E>())
+			{
+				PolymorphicType<E>();
+			}
+			else
+			{
+				hash_.Mix("pointer");
+				Type<E>();
+			}
+		}
 		else if constexpr (Variant<U>)
 		{
 			hash_.Mix("variant");
@@ -100,15 +118,23 @@ public:
 		}
 		else if constexpr (Record<U>)
 		{
-			RecordType<U>();
+			RecordType<U>(nullptr);
 		}
 	}
 
 	template <typename B, typename Self>
-	void Base(std::uint32_t, std::string_view, const Self&)
+	void Base(std::uint32_t, std::string_view, const Self& self)
 	{
 		hash_.Mix("base");
-		Type<B>();
+		if constexpr (Record<B>)
+		{
+			// 抽象クラスは作れないので、派生クラスの実物の中のものを使う。
+			RecordType<B>(&static_cast<const B&>(self));
+		}
+		else
+		{
+			Type<B>();
+		}
 	}
 
 	template <typename V>
@@ -123,8 +149,55 @@ public:
 	std::uint64_t value() const noexcept { return hash_.value(); }
 
 private:
+	// 派生クラスの番号・名前・形を混ぜる。
+	class DerivedHasher
+	{
+	public:
+		explicit DerivedHasher(ShapeHasher& hasher) noexcept : hasher_(hasher)
+		{
+		}
+
+		template <typename D>
+		void Type(std::uint32_t id, std::string_view name)
+		{
+			hasher_.hash_.Mix(id);
+			hasher_.hash_.Mix(name);
+			if constexpr (!std::is_abstract_v<D>)
+			{
+				hasher_.template Type<D>();
+			}
+		}
+
+	private:
+		ShapeHasher& hasher_;
+	};
+
 	template <typename T>
-	void RecordType()
+	void PolymorphicType()
+	{
+		hash_.Mix("polymorphic");
+		// 派生クラスどうしが同じ基底を指すと組み合わせの数だけ辿ってしまう
+		// ので、1 つの基底の一覧は 1 度だけ辿り、2 度目からは何番目に
+		// 見たものかだけを混ぜる。
+		const void* identity = &kTypeIdentity<T>;
+		for (std::size_t i = 0; i < polymorphic_.size(); ++i)
+		{
+			if (polymorphic_[i] == identity)
+			{
+				hash_.Mix("seen");
+				hash_.Mix(i);
+				return;
+			}
+		}
+		polymorphic_.push_back(identity);
+		DerivedHasher derived(*this);
+		VisitTypes<T>(derived);
+		hash_.Mix("end");
+	}
+
+	// existing がなければ、既定の値を作って辿る。
+	template <typename T>
+	void RecordType(const T* existing)
 	{
 		// 自分を含む型 (木の節など) で止まらないよう、辿っている途中の型は
 		// 何段上かだけを混ぜる。
@@ -140,14 +213,22 @@ private:
 		}
 		stack_.push_back(identity);
 		hash_.Mix("record");
-		const T instance = Make<T>();
-		Fields<T>::Visit(*this, instance);
+		if (existing != nullptr)
+		{
+			Fields<T>::Visit(*this, *existing);
+		}
+		else if constexpr (!std::is_abstract_v<T>)
+		{
+			const T instance = Make<T>();
+			Fields<T>::Visit(*this, instance);
+		}
 		hash_.Mix("end");
 		stack_.pop_back();
 	}
 
 	Fnv1a hash_;
 	std::vector<const void*> stack_;
+	std::vector<const void*> polymorphic_;
 };
 
 template <typename T>
@@ -169,11 +250,18 @@ public:
 	{
 	}
 
+	bool failed() const noexcept { return error_.has_value(); }
+	std::optional<Error>& error() noexcept { return error_; }
+
 	template <typename T>
 	void Value(const T& value)
 	{
 		using U = std::remove_cv_t<T>;
 		RequireSerializable<U>();
+		if (failed())
+		{
+			return;
+		}
 		if constexpr (Boolean<U>)
 		{
 			out_.PutByte(value ? 1 : 0);
@@ -203,6 +291,14 @@ public:
 				Value(*value);
 			}
 		}
+		else if constexpr (UniquePtr<U>)
+		{
+			out_.PutByte(value != nullptr ? 1 : 0);
+			if (value != nullptr)
+			{
+				Pointee(*value);
+			}
+		}
 		else if constexpr (Variant<U>)
 		{
 			// 例外を使わないので、値のない variant は来ない前提。
@@ -212,10 +308,7 @@ public:
 		}
 		else if constexpr (FixedArray<U>)
 		{
-			for (const auto& element : value)
-			{
-				Value(element);
-			}
+			Elements(value);
 		}
 		else if constexpr (TupleLike<U>)
 		{
@@ -225,10 +318,7 @@ public:
 		else if constexpr (Container<U>)
 		{
 			out_.PutVarint(value.size());
-			for (const auto& element : value)
-			{
-				Value(element);
-			}
+			Elements(value);
 		}
 		else if constexpr (Record<U>)
 		{
@@ -243,15 +333,64 @@ public:
 	}
 
 	template <typename V>
-	void Field(std::uint32_t, std::string_view, const V& value)
+	void Field(std::uint32_t, std::string_view name, const V& value)
 	{
+		if (failed())
+		{
+			return;
+		}
 		Value(value);
+		if (failed())
+		{
+			PrependField(*error_, name);
+		}
 	}
 
 	void Done() {}
 
 private:
+	template <typename U>
+	void Elements(const U& value)
+	{
+		std::size_t index = 0;
+		for (const auto& element : value)
+		{
+			Value(element);
+			if (failed())
+			{
+				return PrependIndex(*error_, index);
+			}
+			++index;
+		}
+	}
+
+	// unique_ptr の指す先。
+	template <typename E>
+	void Pointee(const E& object)
+	{
+		if constexpr (IsPolymorphicTarget<E>())
+		{
+			const bool found = WriteObject(
+			    object,
+			    [this](std::uint32_t id, std::string_view, const auto& derived)
+			    {
+				    out_.PutVarint(id);
+				    Value(derived);
+			    });
+			if (!found)
+			{
+				error_ =
+				    Error{ErrorCode::kUnknownType, {}, typeid(object).name()};
+			}
+		}
+		else
+		{
+			Value(object);
+		}
+	}
+
 	ByteOutput out_;
+	std::optional<Error> error_;
 };
 
 class FixedReader
@@ -265,11 +404,11 @@ public:
 	const std::optional<Error>& error() const noexcept { return error_; }
 	ByteInput& input() noexcept { return in_; }
 
-	void Fail(ErrorCode code)
+	void Fail(ErrorCode code, std::string detail = {})
 	{
 		if (!failed())
 		{
-			error_ = Error{code, {}, {}};
+			error_ = Error{code, {}, std::move(detail)};
 		}
 	}
 
@@ -335,21 +474,53 @@ public:
 		}
 		else if constexpr (Optional<U>)
 		{
-			std::uint8_t flag;
-			if (!in_.GetByte(flag))
+			bool present;
+			if (!GetPresence(present))
 			{
-				return Fail(ErrorCode::kUnexpectedEnd);
+				return;
 			}
-			if (flag > 1)
-			{
-				return Fail(ErrorCode::kBadValue);
-			}
-			if (flag == 0)
+			if (!present)
 			{
 				value.reset();
 				return;
 			}
 			Value(value.emplace(Make<typename U::value_type>()));
+		}
+		else if constexpr (UniquePtr<U>)
+		{
+			using E = typename U::element_type;
+			bool present;
+			if (!GetPresence(present))
+			{
+				return;
+			}
+			if (!present)
+			{
+				value.reset();
+				return;
+			}
+			if constexpr (IsPolymorphicTarget<E>())
+			{
+				std::uint64_t wanted;
+				if (!in_.GetVarint(wanted))
+				{
+					return Fail(ErrorCode::kUnexpectedEnd);
+				}
+				const bool found = ReadObject(
+				    value,
+				    [&](std::uint32_t id, std::string_view)
+				    { return id == wanted; },
+				    [this](auto& derived) { this->Value(derived); });
+				if (!found)
+				{
+					Fail(ErrorCode::kUnknownType, std::to_string(wanted));
+				}
+			}
+			else
+			{
+				value.reset(new E(Make<E>()));
+				Value(*value);
+			}
 		}
 		else if constexpr (Variant<U>)
 		{
@@ -439,6 +610,24 @@ public:
 	void Done() {}
 
 private:
+	// optional と unique_ptr の、中身があるかどうかの 1 バイト。
+	bool GetPresence(bool& present)
+	{
+		std::uint8_t flag;
+		if (!in_.GetByte(flag))
+		{
+			Fail(ErrorCode::kUnexpectedEnd);
+			return false;
+		}
+		if (flag > 1)
+		{
+			Fail(ErrorCode::kBadValue);
+			return false;
+		}
+		present = flag == 1;
+		return true;
+	}
+
 	// 要素の数を読む。どの要素も 1 バイト以上なので、残りのバイト数より
 	// 多い数は壊れたデータとして弾く (大きすぎる数で回り続けないように)。
 	bool GetCount(std::size_t& size)

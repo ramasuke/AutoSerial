@@ -3,6 +3,7 @@
 #define AUTO_SERIAL_AUTO_SERIAL_H_
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -37,11 +38,13 @@ template <typename Format = Evolving, typename T>
 Expected<std::vector<std::byte>> Write(const T& value)
 {
 	std::vector<std::byte> bytes;
+	std::optional<Error> error;
 	if constexpr (std::is_same_v<Format, Fixed>)
 	{
 		internal::ByteOutput(bytes).PutLittle(internal::ShapeOf<T>());
 		internal::FixedWriter writer(bytes);
 		writer.Value(value);
+		error = std::move(writer.error());
 	}
 	else
 	{
@@ -49,6 +52,11 @@ Expected<std::vector<std::byte>> Write(const T& value)
 		              "auto_serial: Format must be Fixed or Evolving.");
 		internal::EvolvingWriter writer(bytes);
 		writer.Value(value);
+		error = std::move(writer.error());
+	}
+	if (error.has_value())
+	{
+		return Unexpected(std::move(*error));
 	}
 	return bytes;
 }

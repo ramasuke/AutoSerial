@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -49,6 +50,16 @@ concept Optional = kIsSpecialization<T, std::optional>;
 
 template <typename T>
 concept Variant = kIsSpecialization<T, std::variant>;
+
+template <typename T>
+inline constexpr bool kIsUniquePtr = false;
+template <typename T>
+inline constexpr bool kIsUniquePtr<std::unique_ptr<T>> =
+    !std::is_array_v<T> && !std::is_const_v<T>;
+
+// 既定の削除子で、1 つの値を指すもの。
+template <typename T>
+concept UniquePtr = kIsUniquePtr<T>;
 
 // 要素の数が型で決まる列 (std::array と C の配列)。
 template <typename T>
@@ -139,7 +150,7 @@ using UnsignedOf = std::make_unsigned_t<IntegerOf<T>>;
 template <typename T>
 inline constexpr bool kSerializable =
     Boolean<T> || Integer<T> || Enum<T> || Float<T> || String<T> ||
-    Optional<T> || Variant<T> || FixedArray<T> || TupleLike<T> ||
+    Optional<T> || UniquePtr<T> || Variant<T> || FixedArray<T> || TupleLike<T> ||
     Container<T> || Record<T>;
 
 template <typename T>

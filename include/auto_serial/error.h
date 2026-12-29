@@ -23,6 +23,8 @@ enum class ErrorCode
 	kBadLength,
 	// 値がメンバーの型に入らない (範囲の外、bool が 0 と 1 以外など)。
 	kBadValue,
+	// std::unique_ptr の指す先の型が、派生クラスの一覧にない。
+	kUnknownType,
 	// JSON の書き方が正しくない。
 	kSyntax,
 	// その形式では表せない値 (JSON の NaN など)。
@@ -34,7 +36,7 @@ struct Error
 	ErrorCode code;
 	// どこで起きたか。"shots_[2].speed" の形。いちばん外の値なら空。
 	std::string path;
-	// 補足 (JSON の何バイト目か、など)。なければ空。
+	// 補足 (JSON の何バイト目か、知らない型の番号や名前など)。なければ空。
 	std::string detail;
 };
 
@@ -54,6 +56,8 @@ constexpr std::string_view Describe(ErrorCode code) noexcept
 			return "bad length";
 		case ErrorCode::kBadValue:
 			return "bad value";
+		case ErrorCode::kUnknownType:
+			return "unknown type";
 		case ErrorCode::kSyntax:
 			return "syntax error";
 		case ErrorCode::kNotRepresentable:

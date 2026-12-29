@@ -15,12 +15,14 @@ std::string Generate(const std::string_view source)
 {
 	auto [types, diagnostics] = ParseText(source);
 	EXPECT_FALSE(diagnostics.HasErrors());
+	const Hierarchy hierarchy({{.path = "t.h", .types = types}});
 	Lock lock;
 	for (const RecordType& type : types)
 	{
 		lock.Update(type);
 	}
-	return GenerateHeader("t.h", "t.h", types, lock);
+	lock.NumberTypes(hierarchy.numbered());
+	return GenerateHeader("t.h", "t.h", types, hierarchy, lock);
 }
 
 TEST(GeneratorTest, WritesPublicMembers)
@@ -67,6 +69,10 @@ using Boss_base0 = Enemy;
 template <>
 struct auto_serial::Fields<game::Boss>
 {
+	static constexpr std::uint32_t kTypeId = 1;
+	static constexpr std::string_view kTypeName = "game::Boss";
+	static constexpr bool kHasDerived = false;
+
 	template <typename Visitor, typename Self>
 	static constexpr void Visit(Visitor&& visitor, Self&& self)
 	{
@@ -124,6 +130,7 @@ TEST(GeneratorTest, NamesTheGeneratedFileAfterTheSource)
 TEST(GeneratorTest, TellsGeneratedFileNames)
 {
 	EXPECT_TRUE(IsGeneratedFileName("sub/game.auto_serial.h"));
+	EXPECT_TRUE(IsGeneratedFileName(PolyFileName("sub/game.h")));
 	EXPECT_FALSE(IsGeneratedFileName("sub/game.h"));
 	EXPECT_FALSE(IsGeneratedFileName("auto_serial.h.bak"));
 }

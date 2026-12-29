@@ -17,12 +17,29 @@ add_custom_command(
 	DEPENDS auto_serial_gen game.h auto_serial.lock
 	VERBATIM)
 
+# 派生クラスが別のヘッダーにある型。
+add_custom_command(
+	OUTPUT
+		${generated_dir}/actor.auto_serial.h
+		${generated_dir}/actor.poly.auto_serial.h
+		${generated_dir}/monster.auto_serial.h
+		${generated_dir}/monster.poly.auto_serial.h
+	COMMAND auto_serial_gen
+		--lock ${CMAKE_CURRENT_SOURCE_DIR}/actor.lock
+		--output-dir ${generated_dir}
+		${CMAKE_CURRENT_SOURCE_DIR}/actor.h
+		${CMAKE_CURRENT_SOURCE_DIR}/monster.h
+	DEPENDS auto_serial_gen actor.h monster.h actor.lock
+	VERBATIM)
+
 add_executable(auto_serial_tests
 	${generated_dir}/game.auto_serial.h
+	${generated_dir}/actor.poly.auto_serial.h
 	expected_test.cc
 	fixed_test.cc
 	evolving_test.cc
 	json_test.cc
+	pointer_test.cc
 	private_test.cc
 	private_other.cc)
 target_include_directories(auto_serial_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${generated_dir})
@@ -32,6 +49,7 @@ add_executable(auto_serial_gen_tests
 	gen/preprocessor_test.cc
 	gen/parser_test.cc
 	gen/generator_test.cc
+	gen/hierarchy_test.cc
 	gen/lock_test.cc
 	gen/options_test.cc
 	gen/files_test.cc)

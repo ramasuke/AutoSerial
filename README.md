@@ -149,6 +149,35 @@ auto bytes = auto_serial::Write<auto_serial::Fixed>(stage);
 auto loaded = auto_serial::Read<Stage, auto_serial::Fixed>(*bytes);
 ```
 
+Save derived classes through a pointer to the base class:
+
+```cpp
+// enemy.h
+struct Enemy
+{
+	AUTO_SERIAL_CLASS(Enemy)
+	Enemy() = default;
+	virtual ~Enemy() = default;
+
+	int hp = 0;
+};
+
+// stage.h
+struct Stage
+{
+	AUTO_SERIAL_CLASS(Stage)
+	Stage() = default;
+
+	std::vector<std::unique_ptr<Enemy>> enemies;  // can hold a Boss and so on
+};
+
+// main.cc
+#include "enemy.poly.auto_serial.h"
+#include "stage.auto_serial.h"
+```
+
+Mark `Enemy` and its derived classes with `AUTO_SERIAL_CLASS`, and include `enemy.poly.auto_serial.h` where you call `Write` or `Read`. You do not register the derived classes. See [Pointers to base classes](#pointers-to-base-classes) for the details.
+
 Add or remove a member: just edit the struct and build. Data written before the change still loads; a new member keeps its default value.
 
 The rest of this page is reference.
@@ -250,10 +279,23 @@ Because the macro declares a constructor, the type is no longer an aggregate and
 Files:
 
 - `x.auto_serial.h` is written next to `x.h`. Include it where you call `Write` or `Read`. It can be rebuilt at any time, so you do not need to commit it.
+- `x.poly.auto_serial.h` is written to the same place, only when a type in `x.h` has derived classes. It holds the list of them and includes their headers.
 - `auto_serial.lock` holds the member numbers. **Commit it.** A new member gets the next number, and the number of a removed member is retired and never used again. A renamed member counts as one member removed and one added.
 - Base classes get numbers in the same way. You can reorder, add and remove base classes and still read data written before the change. A base class whose type name changed counts as one removed and one added.
 - In `Evolving` data written by versions before 0.4, the members of base classes cannot be read and keep their initial values. `Fixed` and JSON are not affected.
 - JSON puts each base class in its own object under the name of the base class, for example `{"Enemy":{"name":"Golem"},"hp_":42}`. A member of the derived class can have the same name as a member of the base class. In JSON written by versions before 0.5, the members of base classes cannot be read and keep their initial values.
+
+### Pointers to base classes
+
+If `T` has virtual functions, `std::unique_ptr<T>` is written as the actual type it points to. `Evolving` and `Fixed` add the number of the type, and JSON adds its name, for example `{"type":"game::Boss","value":{...}}`. If `T` has no virtual functions, it is written as `T`, in the same form as `std::optional<T>`. Null pointers can be written and read.
+
+- A `T` that has derived classes needs a virtual destructor, and you need to include its `x.poly.auto_serial.h`. Without either, the code does not compile.
+- The list holds the derived classes marked with `AUTO_SERIAL_CLASS` in the headers that one run of `auto_serial_gen` reads, including classes derived indirectly. It does not hold class templates, types in a `.cc` file, or types that inherit through a `using` alias.
+- Writing a type that is not in the list and reading an unknown type both fail with `kUnknownType`. The library never writes only the base class part.
+- The type numbers are kept in `auto_serial.lock`, in lines such as `game::Boss @ 2`. You can add derived classes and still read older `Evolving` data. A renamed type gets a new number. To keep reading older data, rename the type in its lines of the lock file too, before you build.
+- Adding virtual functions to a type that had none changes the form of the data, so older data for pointers to that type cannot be read.
+- RTTI is required (`/GR` in MSVC, on by default).
+- `std::shared_ptr` is not supported.
 
 ## API
 
@@ -274,7 +316,7 @@ Everything is in `auto_serial/auto_serial.h`, in the namespace `auto_serial`.
 | `Fixed` | A hash of the type's shape, then the values | Both sides are the same build: networking, caches |
 | JSON | Member names and values | People read or edit the data |
 
-Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL_CLASS`.
+Types you can use as members: `bool`, integers, enums, `float`, `double`, `std::string`, `std::optional`, `std::unique_ptr`, `std::variant`, `std::array` and C arrays, `std::pair` and `std::tuple`, containers such as `std::vector`, `std::deque`, `std::list`, `std::set` and `std::map`, and any type marked with `AUTO_SERIAL_CLASS`.
 
 ## What the tool cannot read
 
@@ -324,6 +366,7 @@ The format is the same as the compiler's, so the IDE can jump to the line: `boss
 | AS0209 | bit-field '*member*' cannot be bound to a reference; mark it AUTO_SERIAL_SKIP |
 | AS0210 | member '*member*' has the same name as a base class; rename it or mark it AUTO_SERIAL_SKIP |
 | AS0300 | malformed line in the lock file |
+| AS0301 | type number *N* of '*type*' conflicts with another line ('*type*'); give the newer type an unused number |
 | AS0400 | no such file or directory / cannot read the file |
 | AS0401 | cannot write the file |
 
@@ -339,6 +382,7 @@ A failed call returns an `Error` with `code`, `path` (where it happened, such as
 | `kTypeMismatch` | `Evolving` and JSON: the data does not fit the type of the member |
 | `kBadLength` | A length or an element count is wrong |
 | `kBadValue` | The value does not fit the member (out of range, a `bool` that is not 0 or 1) |
+| `kUnknownType` | The type that a `std::unique_ptr` points to is not in the list of derived classes |
 | `kSyntax` | The JSON is malformed |
 | `kNotRepresentable` | The format cannot hold the value (NaN in JSON) |
 

@@ -6,6 +6,13 @@
 
 namespace auto_serial_gen
 {
+namespace
+{
+
+// 型の番号の行で、メンバーの名前の場所に書く印。
+constexpr std::string_view kTypeKey = "@";
+
+}  // namespace
 
 bool Lock::Load(std::string_view text,
                 const std::string& file,
@@ -14,6 +21,7 @@ bool Lock::Load(std::string_view text,
 	std::istringstream lines{std::string(text)};
 	std::string line;
 	int number = 0;
+	std::map<int, std::string> type_of_id;
 	while (std::getline(lines, line))
 	{
 		++number;
@@ -37,6 +45,28 @@ bool Lock::Load(std::string_view text,
 			return false;
 		}
 		entry.retired = state == "retired";
+		if (entry.field == kTypeKey)
+		{
+			if (entry.retired)
+			{
+				diagnostics.Error(file, number, 1, "AS0300",
+				                  "malformed line in the lock file");
+				return false;
+			}
+			// 別々のブランチで型を足してマージすると、番号が重なる。
+			const auto [other, added] = type_of_id.emplace(entry.id, type);
+			if (!added || !type_ids_.emplace(type, entry.id).second)
+			{
+				diagnostics.Error(
+				    file, number, 1, "AS0301",
+				    "type number " + std::to_string(entry.id) + " of '" + type +
+				        "' conflicts with another line" +
+				        (added ? "" : " ('" + other->second + "')") +
+				        "; give the newer type an unused number");
+				return false;
+			}
+			continue;
+		}
 		types_[type].push_back(std::move(entry));
 	}
 	return true;
@@ -102,6 +132,32 @@ void Lock::Update(const RecordType& type)
 	}
 }
 
+void Lock::NumberTypes(const std::set<std::string>& types)
+{
+	int next = 1;
+	for (const auto& [type, id] : type_ids_)
+	{
+		next = std::max(next, id + 1);
+	}
+	for (const std::string& type : types)
+	{
+		if (type_ids_.emplace(type, next).second)
+		{
+			++next;
+		}
+	}
+}
+
+std::optional<int> Lock::TypeIdOf(const std::string& type) const
+{
+	const auto found = type_ids_.find(type);
+	if (found == type_ids_.end())
+	{
+		return std::nullopt;
+	}
+	return found->second;
+}
+
 std::optional<int> Lock::IdOf(const std::string& type,
                               const std::string& field) const
 {
@@ -126,8 +182,18 @@ std::string Lock::Serialize() const
 	    "# Member numbers of AUTO_SERIAL types, written by "
 	    "auto_serial_gen.\n"
 	    "# Commit this file. Numbers are never reused.\n";
-	for (const auto& [type, entries] : types_)
+	std::map<std::string, std::vector<Entry>> types = types_;
+	for (const auto& [type, id] : type_ids_)
 	{
+		types.try_emplace(type);
+	}
+	for (const auto& [type, entries] : types)
+	{
+		if (const auto id = TypeIdOf(type))
+		{
+			text += type + ' ' + std::string(kTypeKey) + ' ' +
+			        std::to_string(*id) + '\n';
+		}
 		std::vector<Entry> sorted = entries;
 		std::ranges::sort(
 		    sorted, [](const Entry& a, const Entry& b) { return a.id < b.id; });

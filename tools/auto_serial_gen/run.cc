@@ -1,11 +1,13 @@
 #include "auto_serial_gen/run.h"
 
 #include <algorithm>
+#include <set>
 #include <system_error>
 #include <utility>
 
 #include "auto_serial_gen/files.h"
 #include "auto_serial_gen/generator.h"
+#include "auto_serial_gen/hierarchy.h"
 #include "auto_serial_gen/lexer.h"
 #include "auto_serial_gen/lock.h"
 #include "auto_serial_gen/preprocessor.h"
@@ -54,6 +56,46 @@ std::vector<ParsedHeader> ParseHeaders(
 	return headers;
 }
 
+namespace
+{
+
+// 前に生成したファイルを消す。手で書いたファイルなら残す。
+void RemoveGenerated(const fs::path& path)
+{
+	if (const auto old = ReadFile(path); old && IsGeneratedContent(*old))
+	{
+		std::error_code error;
+		fs::remove(path, error);
+	}
+}
+
+// 派生クラスの一覧のヘッダーが読む生成物。元のヘッダーのものを先頭に、
+// 派生クラスのあるヘッダーのものを並べる。
+std::vector<std::string> PolyIncludes(const ParsedHeader& header,
+                                      const Hierarchy& hierarchy,
+                                      const Options& options,
+                                      const fs::path& directory)
+{
+	std::vector<std::string> includes{GeneratedFileName(header.path)};
+	std::set<std::string> others;
+	for (const RecordType& type : header.types)
+	{
+		for (const auto& [name, path] :
+		     hierarchy.DerivedOf(type.QualifiedName()))
+		{
+			std::error_code error;
+			others.insert(IncludePath(options.OutputDirectoryFor(path, error) /
+			                              GeneratedFileName(path),
+			                          directory));
+		}
+	}
+	others.erase(includes.front());
+	includes.insert(includes.end(), others.begin(), others.end());
+	return includes;
+}
+
+}  // namespace
+
 int Run(const Options& options, std::ostream& out, std::ostream& err)
 {
 	Diagnostics diagnostics;
@@ -81,6 +123,7 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 	const bool has_types =
 	    std::ranges::any_of(parsed_headers, [](const ParsedHeader& header)
 	                        { return !header.types.empty(); });
+	const Hierarchy hierarchy(parsed_headers);
 	Lock lock;
 	if (has_types)
 	{
@@ -97,6 +140,7 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 				lock.Update(type);
 			}
 		}
+		lock.NumberTypes(hierarchy.numbered());
 		if (diagnostics.HasErrors())
 		{
 			return report();
@@ -106,6 +150,12 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 	// 3. 書く。印をすべて外したヘッダーは、古い生成物を消す。
 	int written = 0;
 	int unchanged = 0;
+	const auto write = [&](const fs::path& path, const std::string& content)
+	{
+		const WriteResult result = WriteIfChanged(path, content, diagnostics);
+		written += result == WriteResult::kWritten;
+		unchanged += result == WriteResult::kUnchanged;
+	};
 	for (const auto& [path, types] : parsed_headers)
 	{
 		std::error_code error;
@@ -113,20 +163,31 @@ int Run(const Options& options, std::ostream& out, std::ostream& err)
 		const fs::path output = directory / GeneratedFileName(path);
 		if (types.empty())
 		{
-			if (const auto old = ReadFile(output);
-			    old && IsGeneratedContent(*old))
-			{
-				fs::remove(output, error);
-			}
+			RemoveGenerated(output);
 			continue;
 		}
 		fs::create_directories(directory, error);
-		const std::string content =
-		    GenerateHeader(path.filename().string(),
-		                   IncludePath(path, directory), types, lock);
-		const WriteResult result = WriteIfChanged(output, content, diagnostics);
-		written += result == WriteResult::kWritten;
-		unchanged += result == WriteResult::kUnchanged;
+		write(output, GenerateHeader(path.filename().string(),
+		                             IncludePath(path, directory), types,
+		                             hierarchy, lock));
+	}
+	// 派生クラスの一覧は、ほかのヘッダーの生成物を読むので、あとで書く。
+	for (const ParsedHeader& header : parsed_headers)
+	{
+		std::error_code error;
+		const fs::path directory =
+		    options.OutputDirectoryFor(header.path, error);
+		const fs::path output = directory / PolyFileName(header.path);
+		const std::string content = GeneratePolyHeader(
+		    header.path.filename().string(),
+		    PolyIncludes(header, hierarchy, options, directory), header.types,
+		    hierarchy, lock);
+		if (content.empty())
+		{
+			RemoveGenerated(output);
+			continue;
+		}
+		write(output, content);
 	}
 	if (has_types)
 	{

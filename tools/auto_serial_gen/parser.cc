@@ -620,6 +620,15 @@ private:
 			record.namespace_name = scope.namespace_name;
 			record.class_path = scope.class_path;
 			record.bases = head.bases;
+			const std::size_t body_end = SkipGroup(j);
+			for (std::size_t k = j; k < body_end && k < tokens_.size(); ++k)
+			{
+				if (tokens_[k].IsIdentifier("virtual"))
+				{
+					record.declares_virtual = true;
+					break;
+				}
+			}
 			record.line = at.line;
 			record.column = at.column;
 			if (template_parameters)

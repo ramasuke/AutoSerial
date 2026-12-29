@@ -7,7 +7,8 @@
 // 型はオブジェクトで、基底クラスはその名前のキーの下のオブジェクトに入れる
 // (派生クラスと同じ名前のメンバーがあっても重ならない)。
 // 入れ物・配列・pair・tuple は配列、map は [キー, 値] の配列、optional は
-// 空なら null、variant は {"index": 添字, "value": 値}。
+// 空なら null、variant は {"index": 添字, "value": 値}。unique_ptr は空なら
+// null で、仮想関数のある型を指すなら {"type": 型の名前, "value": 値}。
 // 読むとき、知らないキーは飛ばし、ないキーのメンバーは初期値のままにする。
 
 #include <charconv>
@@ -15,17 +16,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "auto_serial/error.h"
 #include "auto_serial/fields.h"
+#include "auto_serial/internal/pointer.h"
 #include "auto_serial/traits.h"
 
 namespace auto_serial::internal
@@ -103,6 +107,17 @@ public:
 			if (value.has_value())
 			{
 				Value(*value);
+			}
+			else
+			{
+				out_ += "null";
+			}
+		}
+		else if constexpr (UniquePtr<U>)
+		{
+			if (value != nullptr)
+			{
+				Pointee(*value);
 			}
 			else
 			{
@@ -202,6 +217,35 @@ public:
 	void Raw(char c) { out_ += c; }
 
 private:
+	// unique_ptr の指す先。
+	template <typename E>
+	void Pointee(const E& object)
+	{
+		if constexpr (IsPolymorphicTarget<E>())
+		{
+			const bool found =
+			    WriteObject(object,
+			                [this](std::uint32_t, std::string_view name,
+			                       const auto& derived)
+			                {
+				                out_ += "{\"type\":";
+				                Quote(name);
+				                out_ += ",\"value\":";
+				                Value(derived);
+				                out_ += '}';
+			                });
+			if (!found)
+			{
+				error_ =
+				    Error{ErrorCode::kUnknownType, {}, typeid(object).name()};
+			}
+		}
+		else
+		{
+			Value(object);
+		}
+	}
+
 	template <typename N>
 	void Number(N value)
 	{
@@ -676,11 +720,11 @@ public:
 	bool failed() const noexcept { return error_.has_value(); }
 	std::optional<Error>& error() noexcept { return error_; }
 
-	void Fail(ErrorCode code)
+	void Fail(ErrorCode code, std::string detail = {})
 	{
 		if (!failed())
 		{
-			error_ = Error{code, {}, {}};
+			error_ = Error{code, {}, std::move(detail)};
 		}
 	}
 
@@ -751,6 +795,41 @@ public:
 				return;
 			}
 			Value(json, value.emplace(Make<typename U::value_type>()));
+		}
+		else if constexpr (UniquePtr<U>)
+		{
+			using E = typename U::element_type;
+			if (json.kind == Kind::kNull)
+			{
+				value.reset();
+				return;
+			}
+			if constexpr (IsPolymorphicTarget<E>())
+			{
+				const JsonValue* type_json =
+				    json.kind == Kind::kObject ? json.Find("type") : nullptr;
+				const JsonValue* value_json =
+				    json.kind == Kind::kObject ? json.Find("value") : nullptr;
+				if (type_json == nullptr || value_json == nullptr ||
+				    type_json->kind != Kind::kString)
+				{
+					return Fail(ErrorCode::kTypeMismatch);
+				}
+				const bool found = ReadObject(
+				    value,
+				    [&](std::uint32_t, std::string_view name)
+				    { return name == type_json->text; },
+				    [&](auto& derived) { Value(*value_json, derived); });
+				if (!found)
+				{
+					Fail(ErrorCode::kUnknownType, std::string(type_json->text));
+				}
+			}
+			else
+			{
+				value.reset(new E(Make<E>()));
+				Value(json, *value);
+			}
 		}
 		else if constexpr (Variant<U>)
 		{

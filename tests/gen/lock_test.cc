@@ -120,6 +120,33 @@ TEST(LockTest, BaseWithSpacesSurvivesAReload)
 	EXPECT_EQ(reloaded.Serialize(), text);
 }
 
+TEST(LockTest, NumbersTypesAcrossTheWholeLock)
+{
+	Lock lock;
+	Diagnostics diagnostics;
+	ASSERT_TRUE(lock.Load("Gone @ 7\nSave @ 2\nSave hp 1\n", "lock",
+	                      diagnostics));
+	lock.Update(Type("int hp;"));
+	lock.NumberTypes({"B", "A", "Save"});
+	EXPECT_EQ(lock.TypeIdOf("Save"), 2);
+	EXPECT_EQ(lock.Serialize(), std::string(kHeader) +
+	                                "A @ 8\nB @ 9\nGone @ 7\n"
+	                                "Save @ 2\nSave hp 1\n");
+}
+
+// 別々のブランチで足した型が、マージで同じ番号になったとき。
+TEST(LockTest, RejectsConflictingTypeNumbers)
+{
+	for (const std::string_view text : {"A @ 1\nB @ 1\n", "A @ 1\nA @ 2\n"})
+	{
+		Lock lock;
+		Diagnostics diagnostics;
+		EXPECT_FALSE(lock.Load(text, "lock", diagnostics));
+		ASSERT_EQ(ErrorCodes(diagnostics), std::vector<std::string>{"AS0301"});
+		EXPECT_EQ(diagnostics.list()[0].line, 2);
+	}
+}
+
 TEST(LockTest, RejectsMalformedLines)
 {
 	Lock lock;

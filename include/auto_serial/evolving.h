@@ -11,9 +11,10 @@
 //   fixed64  double
 //   bytes    長さ (varint) のあとに中身。それ以外の全部
 // bytes の中身は、文字列はそのまま、入れ物・配列・pair・tuple は要素の値を
-// 並べたもの、optional は空なら何もなし、variant は添字 (varint) と値。
+// 並べたもの、optional と unique_ptr は空なら何もなし、variant は添字
+// (varint) と値。仮想関数のある型を指す unique_ptr は、型の番号 (varint) と値。
 // 型は「番号と種類 (varint で (番号 << 2) | 種類)」と値の組を並べたもの。
-// 基底クラスは番号 0 で、宣言の順に置く。
+// 基底クラスにもメンバーと同じ並びの番号が付く。
 //
 // 読むとき、知らない番号は種類から長さが分かるので飛ばし、データにない
 // 番号のメンバーは初期値のままにする。
@@ -22,10 +23,13 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <type_traits>
+#include <typeinfo>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -33,6 +37,7 @@
 #include "auto_serial/error.h"
 #include "auto_serial/fields.h"
 #include "auto_serial/internal/bytes.h"
+#include "auto_serial/internal/pointer.h"
 #include "auto_serial/traits.h"
 
 namespace auto_serial::internal
@@ -98,6 +103,9 @@ public:
 	{
 	}
 
+	bool failed() const noexcept { return error_.has_value(); }
+	std::optional<Error>& error() noexcept { return error_; }
+
 	void Key(std::uint32_t id, WireType wire_type)
 	{
 		out_.PutVarint((static_cast<std::uint64_t>(id) << 2) |
@@ -109,6 +117,10 @@ public:
 	{
 		using U = std::remove_cv_t<T>;
 		RequireSerializable<U>();
+		if (failed())
+		{
+			return;
+		}
 		if constexpr (Boolean<U>)
 		{
 			out_.PutVarint(value ? 1 : 0);
@@ -157,6 +169,13 @@ private:
 				Value(*value);
 			}
 		}
+		else if constexpr (UniquePtr<U>)
+		{
+			if (value != nullptr)
+			{
+				Pointee(*value);
+			}
+		}
 		else if constexpr (Variant<U>)
 		{
 			out_.PutVarint(value.index());
@@ -165,9 +184,15 @@ private:
 		}
 		else if constexpr (FixedArray<U> || Container<U>)
 		{
+			std::size_t index = 0;
 			for (const auto& element : value)
 			{
 				Value(element);
+				if (failed())
+				{
+					return PrependIndex(*error_, index);
+				}
+				++index;
 			}
 		}
 		else if constexpr (TupleLike<U>)
@@ -182,11 +207,39 @@ private:
 		}
 	}
 
+	// unique_ptr の指す先。
+	template <typename E>
+	void Pointee(const E& object)
+	{
+		if constexpr (IsPolymorphicTarget<E>())
+		{
+			const bool found = WriteObject(
+			    object,
+			    [this](std::uint32_t id, std::string_view, const auto& derived)
+			    {
+				    out_.PutVarint(id);
+				    Value(derived);
+			    });
+			if (!found)
+			{
+				error_ =
+				    Error{ErrorCode::kUnknownType, {}, typeid(object).name()};
+			}
+		}
+		else
+		{
+			Value(object);
+		}
+	}
+
 	ByteOutput out_;
+	std::optional<Error> error_;
 };
 
 template <typename B, typename Self>
-void EvolvingRecordWriter::Base(std::uint32_t id, std::string_view, const Self& self)
+void EvolvingRecordWriter::Base(std::uint32_t id,
+                                std::string_view,
+                                const Self& self)
 {
 	writer_.Key(id, WireType::kBytes);
 	writer_.Value(static_cast<const B&>(self));
@@ -194,11 +247,19 @@ void EvolvingRecordWriter::Base(std::uint32_t id, std::string_view, const Self& 
 
 template <typename V>
 void EvolvingRecordWriter::Field(std::uint32_t id,
-                                 std::string_view,
+                                 std::string_view name,
                                  const V& value)
 {
+	if (writer_.failed())
+	{
+		return;
+	}
 	writer_.Key(id, WireTypeOf<V>());
 	writer_.Value(value);
+	if (writer_.failed())
+	{
+		PrependField(*writer_.error(), name);
+	}
 }
 
 class EvolvingReader
@@ -213,11 +274,11 @@ public:
 	std::optional<Error>& error() noexcept { return error_; }
 	bool AtEnd() const noexcept { return in_.AtEnd(); }
 
-	void Fail(ErrorCode code)
+	void Fail(ErrorCode code, std::string detail = {})
 	{
 		if (!failed())
 		{
-			error_ = Error{code, {}, {}};
+			error_ = Error{code, {}, std::move(detail)};
 		}
 	}
 
@@ -475,6 +536,37 @@ void EvolvingReader::Payload(U& value)
 			return;
 		}
 		Value(value.emplace(Make<typename U::value_type>()));
+	}
+	else if constexpr (UniquePtr<U>)
+	{
+		using E = typename U::element_type;
+		if (in_.AtEnd())
+		{
+			value.reset();
+			return;
+		}
+		if constexpr (IsPolymorphicTarget<E>())
+		{
+			std::uint64_t wanted;
+			if (!GetVarint(wanted))
+			{
+				return;
+			}
+			const bool found = ReadObject(
+			    value,
+			    [&](std::uint32_t id, std::string_view)
+			    { return id == wanted; },
+			    [this](auto& derived) { this->Value(derived); });
+			if (!found)
+			{
+				Fail(ErrorCode::kUnknownType, std::to_string(wanted));
+			}
+		}
+		else
+		{
+			value.reset(new E(Make<E>()));
+			Value(*value);
+		}
 	}
 	else if constexpr (Variant<U>)
 	{
